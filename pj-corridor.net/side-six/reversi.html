@@ -28,14 +28,15 @@ const TABLE = [
 	[9, 9, 9, 9, 9, 9, 9, 9]
 ];
 
-//const game = new cReversi(TABLE, true, true);
-//const game = new cReversi(TABLE, true, false);
-//const game = new cReversi(TABLE, false, true);
-const game = new cReversi(TABLE, false, false);
-//const game = new cReversi(TABLE, true, true, 'hexFlatTopped', 0);
-//const game = new cReversi(TABLE, true, true, 'hexFlatTopped', 1);
-//const game = new cReversi(TABLE, true, true, 'hexPointyTopped', 0);
-//const game = new cReversi(TABLE, true, true, 'hexPointyTopped', 1);
+
+//const testSetting = {edge : {row : true, col : true}, format : 'square'};
+//const testSetting = {edge : {row : true, col : false}, format : 'square'};
+//const testSetting = {edge : {row : false, col : true}, format : 'square'};
+//const testSetting = {edge : {row : false, col : false}, format : 'square'};
+//const testSetting = {edge : {row : true, col : true}, format : 'hexFlatTopped'};
+const testSetting = {edge : {row : true, col : true}, format : 'hexPointyTopped'};
+
+const game = new cReversi(TABLE, testSetting);
 
 let BATCHTEST = false;
 //BATCHTEST = true;

@@ -82,16 +82,18 @@ import {
 	cCylinderStructure,
 	cTorusStructure,
 	CHAMFERED_SURFACE_IX,
-	allSharedHexmapFactory,
+	allSharedHexFlatToppedFactory,
+	allSharedHexPointyToppedFactory,
 	allSharedSquareFactory,
-	angleSharedHexmapFactory,
+	angleSharedHexFlatToppedFactory,
+	angleSharedHexPointyToppedFactory,
 	angleSharedSquareFactory,
 	updateChamferedGeometry,
 	cCylinderColonyBoard,
 	cCylinderColonyPuzzle,
 	cTorusColonyBoard,
 	cTorusColonyPuzzle,
-	hexColMargin
+	hexCornerMargin,
 } from 'side6';
 import {cReversi} from 'rever';
 import {FIGURES} from 's6res';
@@ -805,14 +807,28 @@ let gTypeParamIsInvalid = false;
 const gCyclicLevels = ((in_diameter) => {
 	const topologyMap = new Map([
 		['hexFlatTopped', {
-			factory : allSharedHexmapFactory,
-			marginCol : (in_size, in_margin) => hexColMargin(in_size / Math.sqrt(3), in_margin),
-			offset : 1
+			factory : allSharedHexFlatToppedFactory,
+			rowRatio : 1,
+			colRatio : 1,
+			marginRow : (in_size, in_margin) => in_margin,
+			marginCol : (in_size, in_margin) => hexCornerMargin(in_size / Math.sqrt(3), in_margin),
+			halfShift : cCylinderStructure.halfShift.FIXED_COL
+		}],
+		['hexPointyTopped', {
+			factory : allSharedHexPointyToppedFactory,
+			rowRatio : Math.sqrt(3) / 2,
+			colRatio : 1,
+			marginRow : (in_size, in_margin) => hexCornerMargin(in_size / Math.sqrt(3), in_margin),
+			marginCol : (in_size, in_margin) => in_margin,
+			halfShift : cCylinderStructure.halfShift.FIXED_ROW
 		}],
 		['square', {
 			factory : allSharedSquareFactory,
+			rowRatio : 1,
+			colRatio : 1,
+			marginRow : (in_size, in_margin) => in_margin,
 			marginCol : (in_size, in_margin) => in_margin,
-			offset : -1,
+			halfShift : cCylinderStructure.halfShift.NONE
 		}]
 	]);
 	const conf = {
@@ -834,26 +850,30 @@ const gCyclicLevels = ((in_diameter) => {
 	const values = new cCyclicValues();
 	levelArr.forEach(in_level => {
 		const topology = topologyMap.get(in_level.format);
-		const radius = in_diameter / 2 * conf.rZoom;
-		const circumf = in_diameter * Math.PI * conf.rZoom;
+		const baseRadius = in_diameter / 2 * conf.rZoom;
 		const rows = in_level.table.length;
 		const cols = Math.max(...in_level.table.map(row => row.length));
-		const marginRow = circumf / rows * conf.mWeight;
-		const unitSize = circumf / rows - marginRow;
-		const marginCol = topology.marginCol(unitSize, marginRow);
+		const basePitch = 2 * Math.PI * baseRadius / rows;
+		const baseMargin = basePitch * conf.mWeight;
+		const unitSize = basePitch - baseMargin;
+		const marginRow = topology.marginRow(unitSize, baseMargin);
+		const marginCol = topology.marginCol(unitSize, baseMargin);
+		const pitchRow = unitSize * topology.rowRatio + marginRow;
+		const pitchCol = unitSize * topology.colRatio + marginCol;
+		const radius = pitchRow * rows / (2 * Math.PI);
 		const unitThick = unitSize * conf.tWeight;
 		const ratio = ((radius - unitThick) / radius);
 		const geometry = topology.factory.create(unitSize, ratio, unitThick);
 		// reference point for position calculation
-		const o_x = (unitSize + marginCol) * (cols - 1) / 2 * -1;
+		const o_x = pitchCol * (cols - 1) / 2 * -1;
 		const o_y = radius;
 		const o_z = 0;
 		const st = new cCylinderStructure(
 			rows,
 			cols,
 			VEC3(o_x, o_y, o_z),
-			unitSize + marginCol,
-			topology.offset
+			pitchCol,
+			topology.halfShift
 		);
 		const pieces = [];
 		for (let row = 0; row < rows; row++) {
@@ -1447,11 +1467,7 @@ function initializeByLevel() {
 	const pcIndex = curr.colorArr.indexOf(PC_COLOR);
 	const table = gController.convertColonyTable(gColony);
 	const st = curr.structure;
-	if (st.offset >= 0) {
-		gReversi = new cReversi(table, edge.row, edge.col, curr.format, st.offset);
-	} else {
-		gReversi = new cReversi(table, edge.row, edge.col, curr.format);
-	}
+	gReversi = new cReversi(table, {edge, format : curr.format});
 	gController.setTurnHook(async (in_player, in_color, in_pc) => {
 		const name = gController.curNPCStrategy() ?? 'you';
 		gFigure.show(FIGURES.get(in_color), name);

@@ -82,16 +82,18 @@ import {
 	cCylinderStructure,
 	cTorusStructure,
 	CHAMFERED_SURFACE_IX,
-	allSharedHexmapFactory,
+	allSharedHexFlatToppedFactory,
+	allSharedHexPointyToppedFactory,
 	allSharedSquareFactory,
-	angleSharedHexmapFactory,
+	angleSharedHexFlatToppedFactory,
+	angleSharedHexPointyToppedFactory,
 	angleSharedSquareFactory,
 	updateChamferedGeometry,
 	cCylinderColonyBoard,
 	cCylinderColonyPuzzle,
 	cTorusColonyBoard,
 	cTorusColonyPuzzle,
-	hexColMargin
+	hexCornerMargin,
 } from 'side6';
 import {cReversi} from 'rever';
 import {FIGURES} from 's6res';
@@ -663,7 +665,8 @@ function updateTorusPiece(in_structure, in_piece, in_deltaAngle, in_row, in_col)
 		knowledge.height,
 		knowledge.rotation
 	);
-	in_piece.position.copy(in_structure.position(poloidalAngle, in_structure.toroidalAngle(in_col)));
+	const angle = in_structure.toroidalAngle(in_structure.locationToCol(in_row, in_col));
+	in_piece.position.copy(in_structure.position(poloidalAngle, angle));
 	in_piece.quaternion.copy(in_structure.locationToQuaternion(in_row, in_col));
 }
 
@@ -672,12 +675,19 @@ let gTypeParamIsInvalid = false;
 const gCyclicLevels = ((in_diameter) => {
 	const topologyMap = new Map([
 		['hexFlatTopped', {
-			factory : angleSharedHexmapFactory,
-			offset : 1
+			factory : angleSharedHexFlatToppedFactory,
+			rowRatio : 1,
+			halfShift : cTorusStructure.halfShift.FIXED_COL
+		}],
+		['hexPointyTopped', {
+			factory : angleSharedHexPointyToppedFactory,
+			rowRatio : Math.sqrt(3) / 2,
+			halfShift : cTorusStructure.halfShift.FIXED_ROW
 		}],
 		['square', {
 			factory : angleSharedSquareFactory,
-			offset : -1
+			rowRatio : 1,
+			halfShift : cTorusStructure.halfShift.NONE
 		}]
 	]);
 	const conf = {
@@ -703,7 +713,8 @@ const gCyclicLevels = ((in_diameter) => {
 		const cols = Math.max(...in_level.table.map(row => row.length));
 		const majorRadius = in_diameter / 2 * conf.rZoom;
 		const minorRadius = majorRadius * conf.minorRatio;
-		const unitSize = 2 * minorRadius * Math.tan(Math.PI / rows);
+		const rowRatio = topology.rowRatio;
+		const unitSize = 2 * minorRadius * Math.tan(Math.PI / rows) / rowRatio;
 		const minWidth = 2 * (majorRadius - minorRadius) * Math.tan(Math.PI / cols);
 		const unitThick = Math.min(unitSize, minWidth) * conf.tWeight;
 		const st = new cTorusStructure(
@@ -712,7 +723,7 @@ const gCyclicLevels = ((in_diameter) => {
 			majorRadius,
 			minorRadius,
 			unitSize,
-			topology.offset
+			topology.halfShift
 		);
 		const pieces = [];
 		const tubeRatio = (minorRadius - unitThick) / minorRadius;
@@ -1350,11 +1361,7 @@ function initializeByLevel() {
 	const pcIndex = curr.colorArr.indexOf(PC_COLOR);
 	const table = gController.convertColonyTable(gColony);
 	const st = curr.structure;
-	if (st.offset >= 0) {
-		gReversi = new cReversi(table, edge.row, edge.col, curr.format, st.offset);
-	} else {
-		gReversi = new cReversi(table, edge.row, edge.col, curr.format);
-	}
+	gReversi = new cReversi(table, {edge, format : curr.format});
 	gController.setTurnHook(async (in_player, in_color, in_pc) => {
 		const name = gController.curNPCStrategy() ?? 'you';
 		gFigure.show(FIGURES.get(in_color), name);

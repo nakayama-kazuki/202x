@@ -1,3 +1,109 @@
+export const DIRSTYLE = Object.freeze({
+	square : {
+		offsetDir : null,
+		onehand : {
+			even : [
+				[-1, -1],
+				[-1,  0],
+				[-1, +1],
+				[ 0, -1],
+				[ 0, +1],
+				[+1, -1],
+				[+1,  0],
+				[+1, +1]
+			],
+			odd : [
+				[-1, -1],
+				[-1,  0],
+				[-1, +1],
+				[ 0, -1],
+				[ 0, +1],
+				[+1, -1],
+				[+1,  0],
+				[+1, +1]
+			]
+		},
+		pair : new Map([
+			[  0, [1, 6]],
+			[ 45, [2, 5]],
+			[ 90, [3, 4]],
+			[135, [0, 7]]
+		])
+	},
+	hexPointyTopped : {
+		offsetDir : 'row',
+		onehand : {
+			/*
+				@@
+				@+@
+				@@
+			*/
+			even : [
+				[-1, -1],
+				[-1,  0],
+				[ 0, +1],
+				[+1,  0],
+				[+1, -1],
+				[ 0, -1]
+			],
+			/*
+				 @@
+				@+@
+				 @@
+			*/
+			odd : [
+				[-1,  0],
+				[-1, +1],
+				[ 0, +1],
+				[+1, +1],
+				[+1,  0],
+				[ 0, -1]
+			]
+		},
+		pair : new Map([
+			[ 30, [1, 4]],
+			[ 90, [2, 5]],
+			[150, [0, 3]]
+		])
+	},
+	hexFlatTopped : {
+		offsetDir : 'col',
+		onehand : {
+			/*
+				@@@
+				@+@
+				 @
+			*/
+			even : [
+				[-1, -1],
+				[-1,  0],
+				[-1, +1],
+				[ 0, +1],
+				[+1,  0],
+				[ 0, -1]
+			],
+			/*
+				 @
+				@+@
+				@@@
+			*/
+			odd : [
+				[ 0, -1],
+				[-1,  0],
+				[ 0, +1],
+				[+1, +1],
+				[+1,  0],
+				[+1, -1]
+			]
+		},
+		pair : new Map([
+			[  0, [1, 4]],
+			[ 60, [2, 5]],
+			[120, [0, 3]]
+		])
+	}
+});
+
 class cMinesweeperModel {
 	static #rotateArray(in_array, in_shiftCnt, in_shiftRight = true) {
 		const len = in_array.length;
@@ -8,156 +114,64 @@ class cMinesweeperModel {
 		}
 		return in_array.slice(shiftCnt).concat(in_array.slice(0, shiftCnt));
 	}
-	static #dirStyle = {
-		square : {
-			onehand : {
-				regular : [
-					[-1, -1],
-					[-1,  0],
-					[-1, +1],
-					[ 0, -1],
-					[ 0, +1],
-					[+1, -1],
-					[+1,  0],
-					[+1, +1]
-				],
-				offset : [
-					[-1, -1],
-					[-1,  0],
-					[-1, +1],
-					[ 0, -1],
-					[ 0, +1],
-					[+1, -1],
-					[+1,  0],
-					[+1, +1]
-				]
-			},
-			pair : new Map([
-				[  0, [1, 6]],
-				[ 45, [2, 5]],
-				[ 90, [3, 4]],
-				[135, [0, 7]]
-			])
-		},
-		hexPointyTopped : {
-			onehand : {
-				/*
-					@@
-					@+@
-					@@
-				*/
-				regular : [
-					[-1, -1],
-					[-1,  0],
-					[ 0, +1],
-					[+1,  0],
-					[+1, -1],
-					[ 0, -1]
-				],
-				/*
-					 @@
-					@+@
-					 @@
-				*/
-				offset : [
-					[-1,  0],
-					[-1, +1],
-					[ 0, +1],
-					[+1, +1],
-					[+1,  0],
-					[ 0, -1]
-				]
-			},
-			pair : new Map([
-				[ 30, [1, 4]],
-				[ 90, [2, 5]],
-				[150, [0, 3]]
-			])
-		},
-		hexFlatTopped : {
-			onehand : {
-				/*
-					@@@
-					@+@
-					 @
-				*/
-				regular : [
-					[-1, -1],
-					[-1,  0],
-					[-1, +1],
-					[ 0, +1],
-					[+1,  0],
-					[ 0, -1]
-				],
-				/*
-					 @
-					@+@
-					@@@
-				*/
-				offset : [
-					[ 0, -1],
-					[-1,  0],
-					[ 0, +1],
-					[+1, +1],
-					[+1,  0],
-					[+1, -1]
-				]
-			},
-			pair : new Map([
-				[  0, [1, 4]],
-				[ 60, [2, 5]],
-				[120, [0, 3]]
-			])
-		}
-	};
 	#itemArr = [];
 	#conf = null;
+	#getDirections(in_row, in_col) {
+		const dirStyle = this.#conf.dirStyle;
+		if (dirStyle.offsetDir) {
+			const pos = {
+				row : in_row,
+				col : in_col
+			};
+			if (pos[dirStyle.offsetDir] % 2 == 1) {
+				return dirStyle.onehand.odd;
+			}
+		}
+		return dirStyle.onehand.even;
+	}
 	get #gameIsOver() {
 		return this.#itemArr.filter(in_item => in_item.opened && in_item.isBomb).length > 0;
 	}
 	constructor(in_sizeRow, in_sizeCol, in_bomb, in_options = {}) {
 		const options = {
 			dmz : 0,
-			edgeRow : true,
-			edgeCol : true,
-			format : 'square',
-			offset : 1
+			edge : {
+				row : true,
+				col : true
+			},
+			format : 'square'
 		};
 		Object.keys(options).forEach(in_prop => {
 			if (in_options.hasOwnProperty(in_prop)) {
 				options[in_prop] = in_options[in_prop];
 			}
 		});
-		if (cMinesweeperModel.#dirStyle.hasOwnProperty(options.format)) {
-			if (!options.edgeRow && (in_sizeRow % 2 === 1) && (options.format === 'hexPointyTopped')) {
-				throw new Error('invalid rows (' + in_sizeRow + ') for row-loop of ' + options.format);
-			}
-			if (!options.edgeCol && (in_sizeCol % 2 === 1) && (options.format === 'hexFlatTopped')) {
-				throw new Error('invalid cols (' + in_sizeCol + ') for col-loop of ' + options.format);
-			}
-		} else {
-			throw new Error('invalid input');
+		const size = {
+			row : in_sizeRow,
+			col : in_sizeCol
+		};
+		const dirStyle = DIRSTYLE[options.format];
+		const dir = dirStyle.offsetDir;
+		if (dir && !options.edge[dir] && (size[dir] % 2 === 1)) {
+			throw new Error('invalid ' + dir + 's (' + size[dir] + ') for ' + dir + '-loop of ' + options.format);
 		}
-		const dirStyle = cMinesweeperModel.#dirStyle[options.format];
 		this.#conf = {
 			row : {
-				size : in_sizeRow,
-				edge : options.edgeRow
+				size : size.row,
+				edge : options.edge.row
 			},
 			col : {
-				size : in_sizeCol,
-				edge : options.edgeCol
+				size : size.col,
+				edge : options.edge.col
 			},
 			bomb : {
 				count : in_bomb,
 				mapped : false
 			},
 			dirStyle : dirStyle,
-			// square can accommodate any offset
-			offset : (options.offset % 2),
 			rotatable : {
-				fixedCol : !options.edgeRow && dirStyle.pair.has(0),
-				fixedRow : !options.edgeCol && dirStyle.pair.has(90)
+				fixedCol : !options.edge.row && dirStyle.pair.has(0),
+				fixedRow : !options.edge.col && dirStyle.pair.has(90)
 			}
 		};
 		this.#initItemArr();
@@ -207,22 +221,6 @@ class cMinesweeperModel {
 	}
 	#getItemByPos(in_row, in_col) {
 		return this.#getItemByIndex(this.#posToIndex(in_row, in_col));
-	}
-	#getDirections(in_row, in_col) {
-		const dirStyle = this.#conf.dirStyle;
-		let useOffset = false;
-		if (dirStyle.pair.get(0)) {
-			// square or hexFlatTopped
-			useOffset = (in_col % 2 === this.#conf.offset);
-		} else {
-			// hexPointyTopped
-			useOffset = (in_row % 2 === this.#conf.offset);
-		}
-		if (useOffset) {
-			return dirStyle.onehand.offset;
-		} else {
-			return dirStyle.onehand.regular;
-		}
 	}
 	#aroundIndexes(in_ix) {
 		const pos = this.#indexToPos(in_ix);
@@ -327,7 +325,7 @@ class cMinesweeperModel {
 				return;
 			}
 			this.#openIndex(in_around_ix);
-			cnt = 1 + this.#cascadeOpenIndex(in_around_ix);
+			cnt += 1 + this.#cascadeOpenIndex(in_around_ix);
 		});
 		return cnt;
 	}
@@ -462,18 +460,24 @@ class cMinesweeperModel {
 				}
 				let l = rightMargin + (cellSize + cellMargin) * col;
 				let t = rightMargin + (cellSize + cellMargin) * row;
-				const pair = this.#conf.dirStyle.pair;
-				if (pair.has(90) && !pair.has(0)) {
-					l += (row % 2 === this.#conf.offset ? (cellSize + cellMargin) / 2 : 0);
-				}
-				if (!pair.has(90) && pair.has(0)) {
-					t += (col % 2 === this.#conf.offset ? (cellSize + cellMargin) / 2 : 0);
+				const dirStyle = this.#conf.dirStyle;
+				const dir = dirStyle.offsetDir;
+				if (dir) {
+					const pos = {row, col};
+					if (pos[dir] % 2 === 1) {
+						const delta = (cellSize + cellMargin) / 2;
+						if (dir === 'row') {
+							l += delta;
+						} else {
+							t += delta;
+						}
+					}
 				}
 				Object.assign(cell.style, {
 					width : cellSize + 'px',
 					height : cellSize + 'px',
 					backgroundColor : bgcolor,
-					border : '1px solid black',
+					border : '1px solid gray',
 					position : 'absolute',
 					left : l + 'px',
 					top : t + 'px'

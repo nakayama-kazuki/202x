@@ -72,12 +72,17 @@ class cBaseStructure {
 		const delta = Math.abs(a - b);
 		return Math.min(delta, in_length - delta);
 	}
-	constructor(in_rowsForCrossSection, in_colsForLongitudinal, in_offset = -1, in_crossSectionRotation = 0) {
+	static halfShift = {
+		NONE : Symbol(),
+		FIXED_COL : Symbol(),
+		FIXED_ROW : Symbol()
+	};
+	constructor(in_rowsForCrossSection, in_colsForLongitudinal, in_halfShift, in_crossSectionRotation = 0) {
 		if (typeof this.locationToPosition !== 'function') {
 			throw new Error('locationToPosition() must be implemented by subclass');
 		}
 		this.rowsAngle = Math.PI * 2 / in_rowsForCrossSection;
-		this.offset = in_offset;
+		this.halfShift = in_halfShift;
 		this.crossSectionRotation = in_crossSectionRotation;
 		// number of rows arranged around a circular cross-section 
 		this.#rowsForCrossSection = in_rowsForCrossSection;
@@ -102,15 +107,19 @@ class cBaseStructure {
 	rowAngle(in_row) {
 		return this.rowsAngle * in_row + this.crossSectionRotation;
 	}
+	#getHalfShift(in_val, in_halfShift) {
+		return ((this.halfShift === in_halfShift) && (in_val % 2 === 1)) ? 0.5 : 0;
+	}
 	locationToRowAngle(in_row, in_col) {
-		// apply a half-row offset to alternating columns
-		const offset = ((this.offset >= 0) && (in_col % 2 === this.offset)) ? 0.5 : 0;
-		return this.rowAngle(in_row + offset);
+		return this.rowAngle(in_row + this.#getHalfShift(in_col, cBaseStructure.halfShift.FIXED_COL));
+	}
+	locationToCol(in_row, in_col) {
+		return in_col + this.#getHalfShift(in_row, cBaseStructure.halfShift.FIXED_ROW); 
 	}
 	quaternion(in_axis, in_angle) {
 		return new THREE.Quaternion().setFromAxisAngle(in_axis, in_angle);
 	}
-	positionToLocation(in_position, in_col) {
+	positionToLocation(in_position, in_col, in_msg = true) {
 		// search all columns or a specified column
 		const s_col = in_col < 0 ? 0 : in_col;
 		const e_col = in_col < 0 ? this.cols : in_col + 1;
@@ -122,7 +131,9 @@ class cBaseStructure {
 				}
 			}
 		}
-		console.log('positionToLocation failed : ', in_position);
+		if (in_msg) {
+			console.log('positionToLocation failed : ', in_position);
+		}
 		throw new Error('');
 	}
 	rowDistance(in_a, in_b) {
@@ -140,10 +151,10 @@ export class cCylinderStructure extends cBaseStructure {
 		in_colsForLength,
 		in_origin,
 		in_colsDelta,
-		in_offset = -1,
+		in_halfShift = cCylinderStructure.halfShift.NONE,
 		in_crossSectionRotation = 0
 	) {
-		super(in_rowsForCircle, in_colsForLength, in_offset, in_crossSectionRotation);
+		super(in_rowsForCircle, in_colsForLength, in_halfShift, in_crossSectionRotation);
 		this.#origin = in_origin.clone();
 		this.colsDelta = in_colsDelta;
 	}
@@ -159,7 +170,7 @@ export class cCylinderStructure extends cBaseStructure {
 	}
 	locationToPosition(in_row, in_col) {
 		const pos = this.#origin.clone();
-		pos.x += this.colsDelta * in_col;
+		pos.x += this.colsDelta * this.locationToCol(in_row, in_col);
 		pos.applyAxisAngle(AXES.x, this.locationToRowAngle(in_row, in_col));
 		return pos;
 	}
@@ -168,8 +179,22 @@ export class cCylinderStructure extends cBaseStructure {
 		return this.quaternion(AXES.x, this.locationToRowAngle(in_row, in_col));
 	}
 	positionToLocation(in_position) {
-		const col = Math.round((in_position.x - this.#origin.x) / this.colsDelta);
-		return super.positionToLocation(in_position, col);
+		const col = (in_position.x - this.#origin.x) / this.colsDelta;
+		if (this.halfShift === cBaseStructure.halfShift.FIXED_ROW) {
+			const center = Math.floor(col);
+			for (const candidate of [center - 1, center, center + 1]) {
+				if (candidate >= 0 && candidate < this.cols) {
+					try {
+						return super.positionToLocation(in_position, candidate, false);
+					} catch (e) {
+						continue;
+					}
+				}
+			}
+			console.log('positionToLocation failed : ', in_position);
+			throw new Error('');
+		}
+		return super.positionToLocation(in_position, Math.round(col));
 	}
 	locationToOverviewPosition(in_row, in_col) {
 		const pos = this.locationToPosition(in_row, in_col);
@@ -189,11 +214,11 @@ export class cTorusStructure extends cBaseStructure {
 		in_majorRadius,
 		in_minorRadius,
 		in_size,
-		in_offset = -1,
+		in_halfShift = cTorusStructure.halfShift.NONE,
 		in_center = VEC3(0, 0, 0),
 		in_poloidalRotation = 0
 	) {
-		super(in_rowsForPoloidal, in_colsForToroidal, in_offset, in_poloidalRotation);
+		super(in_rowsForPoloidal, in_colsForToroidal, in_halfShift, in_poloidalRotation);
 		this.majorRadius = in_majorRadius;
 		this.minorRadius = in_minorRadius;
 		this.#size = in_size;
@@ -222,11 +247,11 @@ export class cTorusStructure extends cBaseStructure {
 	}
 	locationToPosition(in_row, in_col) {
 		const poloidalAngle = this.locationToRowAngle(in_row, in_col);
-		const toroidalAngle = this.toroidalAngle(in_col);
+		const toroidalAngle = this.toroidalAngle(this.locationToCol(in_row, in_col));
 		return this.position(poloidalAngle, toroidalAngle);
 	}
 	locationToQuaternion(in_row, in_col) {
-		return this.quaternion(AXES.y, this.toroidalAngle(in_col));
+		return this.quaternion(AXES.y, this.toroidalAngle(this.locationToCol(in_row, in_col)));
 	}
 	positionToLocation(in_position) {
 		return super.positionToLocation(in_position, -1);
@@ -250,7 +275,7 @@ export class cTorusStructure extends cBaseStructure {
 	}
 	poloidalTangent(in_row, in_col) {
 		const angle = this.locationToRowAngle(in_row, in_col);
-		const toroidalAngle = this.toroidalAngle(in_col);
+		const toroidalAngle = this.toroidalAngle(this.locationToCol(in_row, in_col)); 
 		return VEC3(
 			-Math.sin(angle) * Math.sin(toroidalAngle),
 			Math.cos(angle),
@@ -396,7 +421,7 @@ function chamferedGeometry(in_vertexArr, in_edgeLength, in_innerRatio, in_thickn
 	return geometry;
 }
 
-function createHexmapGeometry(in_size, in_innerRatio, in_thickness) {
+function createHexmapGeometry(in_size, in_innerRatio, in_thickness, in_rotation = 0) {
 	const size = in_size;
 	const cornerCnt = 6;
 	const edgeLength = in_size / (3 ** 0.5);
@@ -413,15 +438,44 @@ function createHexmapGeometry(in_size, in_innerRatio, in_thickness) {
 		innerRatio : in_innerRatio,
 		thickness : in_thickness
 	};
+	geometry.rotateY(in_rotation);
 	return geometry;
 }
 
-export const allSharedHexmapFactory = factoryBuilder((in_size, in_innerRatio, in_thickness) => {
-	return createHexmapGeometry(in_size, in_innerRatio, in_thickness);
+export const allSharedHexFlatToppedFactory = factoryBuilder((in_size, in_innerRatio, in_thickness) => {
+	/*
+		  **|**
+		 ***|***
+		****|****
+		 ***|***
+		  **|**
+
+		    in_size
+	*/
+	return createHexmapGeometry(in_size, in_innerRatio, in_thickness, 0);
 });
 
-export const angleSharedHexmapFactory = factoryBuilder((in_size, in_innerRatio, in_thickness, in_initialPoloidalAngle) => {
-	const geometry = createHexmapGeometry(in_size, in_innerRatio, in_thickness);
+export const allSharedHexPointyToppedFactory = factoryBuilder((in_size, in_innerRatio, in_thickness) => {
+	/*
+		    *
+		  *****
+		*********
+		--------- in_size
+		*********
+		  *****
+		    *
+	*/
+	return createHexmapGeometry(in_size, in_innerRatio, in_thickness, Math.PI / 2);
+});
+
+export const angleSharedHexFlatToppedFactory = factoryBuilder((in_size, in_innerRatio, in_thickness, in_initialPoloidalAngle) => {
+	const geometry = createHexmapGeometry(in_size, in_innerRatio, in_thickness, 0);
+	geometry.userData.initialPoloidalAngle = in_initialPoloidalAngle;
+	return geometry;
+});
+
+export const angleSharedHexPointyToppedFactory = factoryBuilder((in_size, in_innerRatio, in_thickness, in_initialPoloidalAngle) => {
+	const geometry = createHexmapGeometry(in_size, in_innerRatio, in_thickness, Math.PI / 2);
 	geometry.userData.initialPoloidalAngle = in_initialPoloidalAngle;
 	return geometry;
 });
@@ -1337,7 +1391,7 @@ class cTorusColony extends cColony {
 			);
 			//const pos = st.position(angle, st.toroidalAngle(col));
 			//const tubeCenter = st.position(0, st.toroidalAngle(col));
-			const toroidalAngle = st.toroidalAngle(col);
+			const toroidalAngle = st.toroidalAngle(st.locationToCol(row, col));
 			const pos = st.position(angle, toroidalAngle);
 			const tubeCenter = st.center.clone().add(VEC3(
 				st.majorRadius * Math.sin(toroidalAngle),
@@ -1359,7 +1413,7 @@ class cTorusColony extends cColony {
 			const basePos = in_piece.userData.tmpCache.position;
 			const {row, col} = st.positionToLocation(basePos);
 			const angle = st.locationToRowAngle(row, col);
-			const toroidalAngle = st.toroidalAngle(col);
+			const toroidalAngle = st.toroidalAngle(st.locationToCol(row, col));
 			const tubeCenter = st.center.clone().add(VEC3(
 				st.majorRadius * Math.sin(toroidalAngle),
 				0,
@@ -1484,32 +1538,52 @@ class cTorusColony extends cColony {
 		return (this.#state === cTorusColony.#views.PLANEVIEW);
 	}
 	#createCylinderPieces() {
-		const torus = this.currPiecesCache.structure;
-		const rows = torus.rows;
-		const cols = torus.cols;
-		const radius = torus.minorRadius;
+		const st = this.currPiecesCache.structure;
+		const rows = st.rows;
+		const cols = st.cols;
+		const radius = st.minorRadius;
 		const conf = {
 			mWeight : 0.1,
 			tWeight : 0.5
 		};
+		// ugh! : Consider consolidating this definition with topologyMap in gCyclicLevels in the future.
+		const topologyMap = new Map([
+			[cTorusStructure.halfShift.FIXED_COL, {
+				factory : allSharedHexFlatToppedFactory,
+				rowRatio : 1,
+				colRatio : 1,
+				marginCol : (in_size, in_margin) => hexCornerMargin(in_size / Math.sqrt(3), in_margin)
+			}],
+			[cTorusStructure.halfShift.FIXED_ROW, {
+				factory : allSharedHexPointyToppedFactory,
+				rowRatio : Math.sqrt(3) / 2,
+				colRatio : 1,
+				marginCol : (in_size, in_margin) => in_margin
+			}],
+			[cTorusStructure.halfShift.NONE, {
+				factory : allSharedSquareFactory,
+				rowRatio : 1,
+				colRatio : 1,
+				marginCol : (in_size, in_margin) => in_margin
+			}]
+		]);
+		const topology = topologyMap.get(st.halfShift);
 		const circumference = 2 * Math.PI * radius;
-		const marginRow = circumference / rows * conf.mWeight;
-		const unitSize = circumference / rows - marginRow;
+		const basePitch = circumference / rows;
+		const baseMargin = basePitch * conf.mWeight;
+		const unitSize = (basePitch - baseMargin) / topology.rowRatio;
 		const unitThick = unitSize * conf.tWeight;
-		const source = this.locationToPiece(0, 0);
-		const isHex = source.geometry.userData.cornerCnt === 6;
-		const marginCol = isHex ? hexColMargin(unitSize / Math.sqrt(3), marginRow) : marginRow;
-		const colsDelta = unitSize + marginCol;
+		const marginCol = topology.marginCol(unitSize, baseMargin);
+		const colsDelta = unitSize * topology.colRatio + marginCol;
 		const cylinder = new cCylinderStructure(
 			rows,
 			cols,
 			VEC3(colsDelta * (cols - 1) / 2, radius, 0),
 			colsDelta * -1,
-			torus.offset,
-			torus.crossSectionRotation - Math.PI / 2
+			st.halfShift,
+			st.crossSectionRotation - Math.PI / 2
 		);
-		const geometryFactory = isHex ? allSharedHexmapFactory : allSharedSquareFactory;
-		const geometry = geometryFactory.create(unitSize, (radius - unitThick) / radius, unitThick);
+		const geometry = topology.factory.create(unitSize, (radius - unitThick) / radius, unitThick);
 		const pieces = [];
 		for (let row = 0; row < rows; row++) {
 			for (let col = 0; col < cols; col++) {
@@ -1904,6 +1978,6 @@ export class cTorusColonyPuzzle extends cTorusColony {
 	}
 }
 
-export function hexColMargin(in_edgeLength, in_rowMargin) {
+export function hexCornerMargin(in_edgeLength, in_rowMargin) {
 	return 2 * in_rowMargin / Math.sqrt(3) - (3 - Math.sqrt(3)) / 4 * in_edgeLength;
 }

@@ -598,6 +598,112 @@ suites.forEach(in_suite => {
 
 })(false);
 
+export const DIRSTYLE = Object.freeze({
+	square : {
+		offsetDir : null,
+		onehand : {
+			even : [
+				[-1, -1],
+				[-1,  0],
+				[-1, +1],
+				[ 0, -1],
+				[ 0, +1],
+				[+1, -1],
+				[+1,  0],
+				[+1, +1]
+			],
+			odd : [
+				[-1, -1],
+				[-1,  0],
+				[-1, +1],
+				[ 0, -1],
+				[ 0, +1],
+				[+1, -1],
+				[+1,  0],
+				[+1, +1]
+			]
+		},
+		pair : new Map([
+			[  0, [1, 6]],
+			[ 45, [2, 5]],
+			[ 90, [3, 4]],
+			[135, [0, 7]]
+		])
+	},
+	hexPointyTopped : {
+		offsetDir : 'row',
+		onehand : {
+			/*
+				@@
+				@+@
+				@@
+			*/
+			even : [
+				[-1, -1],
+				[-1,  0],
+				[ 0, +1],
+				[+1,  0],
+				[+1, -1],
+				[ 0, -1]
+			],
+			/*
+				 @@
+				@+@
+				 @@
+			*/
+			odd : [
+				[-1,  0],
+				[-1, +1],
+				[ 0, +1],
+				[+1, +1],
+				[+1,  0],
+				[ 0, -1]
+			]
+		},
+		pair : new Map([
+			[ 30, [1, 4]],
+			[ 90, [2, 5]],
+			[150, [0, 3]]
+		])
+	},
+	hexFlatTopped : {
+		offsetDir : 'col',
+		onehand : {
+			/*
+				@@@
+				@+@
+				 @
+			*/
+			even : [
+				[-1, -1],
+				[-1,  0],
+				[-1, +1],
+				[ 0, +1],
+				[+1,  0],
+				[ 0, -1]
+			],
+			/*
+				 @
+				@+@
+				@@@
+			*/
+			odd : [
+				[ 0, -1],
+				[-1,  0],
+				[ 0, +1],
+				[+1, +1],
+				[+1,  0],
+				[+1, -1]
+			]
+		},
+		pair : new Map([
+			[  0, [1, 4]],
+			[ 60, [2, 5]],
+			[120, [0, 3]]
+		])
+	}
+});
+
 export class cReversi {
 	static maximizedRecMap = new Map();
 	static #maximize(in_evaluator, in_player, in_candArr) {
@@ -647,108 +753,6 @@ export class cReversi {
 		}
 		return arr;
 	})();
-	static #dirStyle = {
-		square : {
-			onehand : {
-				regular : [
-					[-1, -1],
-					[-1,  0],
-					[-1, +1],
-					[ 0, -1],
-					[ 0, +1],
-					[+1, -1],
-					[+1,  0],
-					[+1, +1]
-				],
-				offset : [
-					[-1, -1],
-					[-1,  0],
-					[-1, +1],
-					[ 0, -1],
-					[ 0, +1],
-					[+1, -1],
-					[+1,  0],
-					[+1, +1]
-				]
-			},
-			pair : new Map([
-				[  0, [1, 6]],
-				[ 45, [2, 5]],
-				[ 90, [3, 4]],
-				[135, [0, 7]]
-			])
-		},
-		hexPointyTopped : {
-			onehand : {
-				/*
-					@@
-					@+@
-					@@
-				*/
-				regular : [
-					[-1, -1],
-					[-1,  0],
-					[ 0, +1],
-					[+1,  0],
-					[+1, -1],
-					[ 0, -1]
-				],
-				/*
-					 @@
-					@+@
-					 @@
-				*/
-				offset : [
-					[-1,  0],
-					[-1, +1],
-					[ 0, +1],
-					[+1, +1],
-					[+1,  0],
-					[ 0, -1]
-				]
-			},
-			pair : new Map([
-				[ 30, [1, 4]],
-				[ 90, [2, 5]],
-				[150, [0, 3]]
-			])
-		},
-		hexFlatTopped : {
-			onehand : {
-				/*
-					@@@
-					@+@
-					 @
-				*/
-				regular : [
-					[-1, -1],
-					[-1,  0],
-					[-1, +1],
-					[ 0, +1],
-					[+1,  0],
-					[ 0, -1]
-				],
-				/*
-					 @
-					@+@
-					@@@
-				*/
-				offset : [
-					[ 0, -1],
-					[-1,  0],
-					[ 0, +1],
-					[+1, +1],
-					[+1,  0],
-					[+1, -1]
-				]
-			},
-			pair : new Map([
-				[  0, [1, 4]],
-				[ 60, [2, 5]],
-				[120, [0, 3]]
-			])
-		}
-	};
 	#area = {
 		items : [],
 		initialItems : [],
@@ -764,19 +768,16 @@ export class cReversi {
 	#conf = null;
 	#getDirections(in_row, in_col) {
 		const dirStyle = this.#conf.dirStyle;
-		let useOffset = false;
-		if (dirStyle.pair.get(0)) {
-			// square or hexFlatTopped
-			useOffset = (in_col % 2 === this.#conf.offset);
-		} else {
-			// hexPointyTopped
-			useOffset = (in_row % 2 === this.#conf.offset);
+		if (dirStyle.offsetDir) {
+			const pos = {
+				row : in_row,
+				col : in_col
+			};
+			if (pos[dirStyle.offsetDir] % 2 == 1) {
+				return dirStyle.onehand.odd;
+			}
 		}
-		if (useOffset) {
-			return dirStyle.onehand.offset;
-		} else {
-			return dirStyle.onehand.regular;
-		}
+		return dirStyle.onehand.even;
 	}
 	#getDirection(in_row, in_col, in_dirIx) {
 		return this.#getDirections(in_row, in_col)[in_dirIx];
@@ -832,41 +833,48 @@ export class cReversi {
 			return in_indexes.slice(0, toItem);
 		}
 	}
-	constructor(in_table, in_rowEdge, in_colEdge, in_format = 'square', in_offset = 1) {
-		const sizeRow = in_table.length;
-		const sizeCol = in_table.reduce((in_maxLen, in_row) => {
-			return Math.max(in_maxLen, in_row.length);
-		}, 0);
-		if (!in_rowEdge && !in_colEdge && (sizeRow % 2 !== 0 || sizeCol % sizeRow !== 0)) {
-			const reason = [
-				'fully cyclic boards require even-sized rows and columns, ',
-				'with columns being a multiple of rows to limit cyclic path lengths in #initTagIndexesRadiating().'
-			];
-			throw new Error(reason.join(''));
-		}
-		if (cReversi.#dirStyle.hasOwnProperty(in_format)) {
-			if (!in_rowEdge && (sizeRow % 2 === 1) && (in_format === 'hexPointyTopped')) {
-				throw new Error('invalid rows (' + sizeRow + ') for row-loop of ' + in_format);
+	constructor(in_table, in_options = {}) {
+		const options = {
+			edge : {
+				row : true,
+				col : true
+			},
+			format : 'square',
+		};
+		Object.keys(options).forEach(in_prop => {
+			if (in_options.hasOwnProperty(in_prop)) {
+				options[in_prop] = in_options[in_prop];
 			}
-			if (!in_colEdge && (sizeCol % 2 === 1) && (in_format === 'hexFlatTopped')) {
-				throw new Error('invalid cols (' + sizeRow + ') for col-loop of ' + in_format);
-			}
+		});
+		const size = {
+			row : in_table.length,
+			col : in_table.reduce((in_maxLen, in_row) => {
+				return Math.max(in_maxLen, in_row.length);
+			}, 0)
+		};
+		const dirStyle = DIRSTYLE[options.format];
+		const dir = dirStyle.offsetDir;
+		if (dir && !options.edge[dir] && (size[dir] % 2 === 1)) {
+			throw new Error('invalid ' + dir + 's (' + size[dir] + ') for ' + dir + '-loop of ' + options.format);
 		} else {
-			throw new Error('invalid input');
+			if (!options.edge.row && !options.edge.col && (size.row % 2 !== 0 || size.col % size.row !== 0)) {
+				const reason = [
+					'fully cyclic boards require even-sized rows and columns, ',
+					'with columns being a multiple of rows to limit cyclic path lengths in #initTagIndexesRadiating().'
+				];
+				throw new Error(reason.join(''));
+			}
 		}
-		const dirStyle = cReversi.#dirStyle[in_format];
 		this.#conf = {
 			row : {
-				size : sizeRow,
-				edge : in_rowEdge
+				size : size.row,
+				edge : options.edge.row
 			},
 			col : {
-				size : sizeCol,
-				edge : in_colEdge
+				size : size.col,
+				edge : options.edge.col
 			},
 			dirStyle : dirStyle,
-			// square can accommodate any offset
-			offset : (in_offset % 2),
 			tagIndexes : {
 				radiating : [],
 				edgeObjArr : [],
@@ -1790,34 +1798,40 @@ export class cReversi {
 		}
 		for (let row = 0; row < this.#conf.row.size; row++) {
 			for (let col = 0; col < this.#conf.col.size; col++) {
-				const color = bg.get(this.#getItemByPos(row, col));
+				const bgcolor = bg.get(this.#getItemByPos(row, col));
 				const id = '_' + row + 'x' + col;
 				let cell = container.querySelector('#' + id);
 				if (cell) {
-					cell.style.backgroundColor = color;
+					cell.style.backgroundColor = bgcolor;
 					continue;
 				} else {
 					cell = document.createElement('DIV');
 				}
 				let l = rightMargin + (cellSize + cellMargin) * col;
 				let t = rightMargin + (cellSize + cellMargin) * row;
-				const pair = this.#conf.dirStyle.pair;
-				if (pair.has(90) && !pair.has(0)) {
-					l += (row % 2 === this.#conf.offset ? (cellSize + cellMargin) / 2 : 0);
+				const dirStyle = this.#conf.dirStyle;
+				const dir = dirStyle.offsetDir;
+				if (dir) {
+					const pos = {row, col};
+					if (pos[dir] % 2 === 1) {
+						const delta = (cellSize + cellMargin) / 2;
+						if (dir === 'row') {
+							l += delta;
+						} else {
+							t += delta;
+						}
+					}
 				}
-				if (!pair.has(90) && pair.has(0)) {
-					t += (col % 2 === this.#conf.offset ? (cellSize + cellMargin) / 2 : 0);
-				}
-				cell.id = id;
 				Object.assign(cell.style, {
 					width : cellSize + 'px',
 					height : cellSize + 'px',
-					backgroundColor : color,
-					border : 'solid gray 1px',
+					backgroundColor : bgcolor,
+					border : '1px solid gray',
 					position : 'absolute',
 					left : l + 'px',
 					top : t + 'px'
 				});
+				cell.id = id;
 				container.appendChild(cell);
 			}
 		}

@@ -20,14 +20,14 @@ const ROWS = 8;
 const COLS = 8;
 const BOMBS = 10;
 
-//const game = new cMinesweeper(ROWS, COLS, BOMBS, {edgeRow : true, edgeCol : true});
-//const game = new cMinesweeper(ROWS, COLS, BOMBS, {edgeRow : false, edgeCol : true});
-//const game = new cMinesweeper(ROWS, COLS, BOMBS, {edgeRow : true, edgeCol : false});
-const game = new cMinesweeper(ROWS, COLS, BOMBS, {edgeRow : false, edgeCol : false});
-//const game = new cMinesweeper(ROWS, COLS, BOMBS, {format : 'hexFlatTopped', offset : 0});
-//const game = new cMinesweeper(ROWS, COLS, BOMBS, {format : 'hexFlatTopped', offset : 1});
-//const game = new cMinesweeper(ROWS, COLS, BOMBS, {format : 'hexPointyTopped', offset : 0});
-//const game = new cMinesweeper(ROWS, COLS, BOMBS, {format : 'hexPointyTopped', offset : 1});
+//const testSetting = {dmz : 0, edge : {row : true, col : true}, format : 'square'};
+//const testSetting = {dmz : 0, edge : {row : true, col : false}, format : 'square'};
+//const testSetting = {dmz : 0, edge : {row : false, col : true}, format : 'square'};
+const testSetting = {dmz : 0, edge : {row : false, col : false}, format : 'square'};
+//const testSetting = {dmz : 0, edge : {row : true, col : true}, format : 'hexFlatTopped'};
+//const testSetting = {dmz : 0, edge : {row : true, col : true}, format : 'hexPointyTopped'};
+
+const game = new cMinesweeper(ROWS, COLS, BOMBS, testSetting);
 
 game._snapshot();
 
