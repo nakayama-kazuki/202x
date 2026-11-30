@@ -1011,8 +1011,8 @@ class cGameController {
 			const rollback = await this.moveViewTo(piece, in_colony, in_world, {transparent : true, delay : 250});
 			// choose
 			setShellColor(piece, this.#mapping[last.who]);
-			await this.reversiToColonyDynamic(in_reversi, in_colony, in_world);
 			await rollback();
+			await this.reversiToColonyDynamic(in_reversi, in_colony, in_world);
 			break;
 		case 'fixed-col-rotate' :
 			await rotateColony(gColonyClass.moveTypes.FIXED_COL, last.col, last.delta);
