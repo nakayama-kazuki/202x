@@ -428,6 +428,7 @@ function createHexmapGeometry(in_size, in_innerRatio, in_thickness, in_rotation 
 	const rotateAngle = 0;
 	const vertexArr = regularPolygonVertices(cornerCnt, edgeLength, rotateAngle);
 	const geometry = chamferedGeometry(vertexArr, edgeLength, in_innerRatio, in_thickness);
+	geometry.rotateY(in_rotation);
 	geometry.userData = {
 		size : size,
 		cornerCnt : cornerCnt,
@@ -438,7 +439,6 @@ function createHexmapGeometry(in_size, in_innerRatio, in_thickness, in_rotation 
 		innerRatio : in_innerRatio,
 		thickness : in_thickness
 	};
-	geometry.rotateY(in_rotation);
 	return geometry;
 }
 
