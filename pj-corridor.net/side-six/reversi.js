@@ -598,111 +598,7 @@ suites.forEach(in_suite => {
 
 })(false);
 
-export const DIRSTYLE = Object.freeze({
-	square : {
-		offsetDir : null,
-		onehand : {
-			even : [
-				[-1, -1],
-				[-1,  0],
-				[-1, +1],
-				[ 0, -1],
-				[ 0, +1],
-				[+1, -1],
-				[+1,  0],
-				[+1, +1]
-			],
-			odd : [
-				[-1, -1],
-				[-1,  0],
-				[-1, +1],
-				[ 0, -1],
-				[ 0, +1],
-				[+1, -1],
-				[+1,  0],
-				[+1, +1]
-			]
-		},
-		pair : new Map([
-			[  0, [1, 6]],
-			[ 45, [2, 5]],
-			[ 90, [3, 4]],
-			[135, [0, 7]]
-		])
-	},
-	hexPointyTopped : {
-		offsetDir : 'row',
-		onehand : {
-			/*
-				@@
-				@+@
-				@@
-			*/
-			even : [
-				[-1, -1],
-				[-1,  0],
-				[ 0, +1],
-				[+1,  0],
-				[+1, -1],
-				[ 0, -1]
-			],
-			/*
-				 @@
-				@+@
-				 @@
-			*/
-			odd : [
-				[-1,  0],
-				[-1, +1],
-				[ 0, +1],
-				[+1, +1],
-				[+1,  0],
-				[ 0, -1]
-			]
-		},
-		pair : new Map([
-			[ 30, [1, 4]],
-			[ 90, [2, 5]],
-			[150, [0, 3]]
-		])
-	},
-	hexFlatTopped : {
-		offsetDir : 'col',
-		onehand : {
-			/*
-				@@@
-				@+@
-				 @
-			*/
-			even : [
-				[-1, -1],
-				[-1,  0],
-				[-1, +1],
-				[ 0, +1],
-				[+1,  0],
-				[ 0, -1]
-			],
-			/*
-				 @
-				@+@
-				@@@
-			*/
-			odd : [
-				[ 0, -1],
-				[-1,  0],
-				[ 0, +1],
-				[+1, +1],
-				[+1,  0],
-				[+1, -1]
-			]
-		},
-		pair : new Map([
-			[  0, [1, 4]],
-			[ 60, [2, 5]],
-			[120, [0, 3]]
-		])
-	}
-});
+import {cGridRule} from './grid-rule.js';
 
 export class cReversi {
 	static maximizedRecMap = new Map();
@@ -765,65 +661,23 @@ export class cReversi {
 	#playerCount = 0;
 	#npcArgoPriority = [];
 	#history = [];
-	#conf = null;
-	#getDirections(in_row, in_col) {
-		const dirStyle = this.#conf.dirStyle;
-		if (dirStyle.offsetDir) {
-			const pos = {
-				row : in_row,
-				col : in_col
-			};
-			if (pos[dirStyle.offsetDir] % 2 == 1) {
-				return dirStyle.onehand.odd;
+	#tagIndexes = null;
+	#rule = null;
+	#aroundIndexes(in_ix, in_keepEdge = false) {
+		const {row, col} = this.#indexToPos(in_ix);
+		const neighbors = this.#rule.neighbor(row, col);
+		const indexes = [];
+		for (const angle of this.#rule.angleArr) {
+			const pos = neighbors.get(angle);
+			if (pos) {
+				indexes.push(this.#posToIndex(pos.row, pos.col));
+			} else {
+				if (in_keepEdge) {
+					indexes.push(cReversi.#edge);
+				}
 			}
 		}
-		return dirStyle.onehand.even;
-	}
-	#getDirection(in_row, in_col, in_dirIx) {
-		return this.#getDirections(in_row, in_col)[in_dirIx];
-	}
-	#aroundIndexes(in_ix, in_keepEdge = false) {
-		// in_keepEdge : pad missing neighbors at board edges
-		const pos = this.#indexToPos(in_ix);
-		return this.#aroundPositions(pos.row, pos.col, in_keepEdge).map(in_pos => {
-			if (in_pos === cReversi.#edge) {
-				return cReversi.#edge;
-			}
-			return this.#posToIndex(in_pos[0], in_pos[1]);
-		});
-	}
-	#aroundPositions(in_row, in_col, in_keepEdge = false) {
-		// in_keepEdge : pad missing neighbors at board edges
-		const directions = this.#getDirections(in_row, in_col);
-		const aroundPos = [];
-		const sizeRow = this.#conf.row.size;
-		const sizeCol = this.#conf.col.size;
-		directions.forEach(([in_dr, in_dc]) => {
-			let row = in_row + in_dr;
-			let col = in_col + in_dc;
-			if ((row < 0) || (sizeRow -1 < row)) {
-				if (this.#conf.row.edge) {
-					if (in_keepEdge) {
-						aroundPos.push(cReversi.#edge);
-					}
-					return;
-				} else {
-					row = (sizeRow + row) % sizeRow;
-				}
-			}
-			if ((col < 0) || (sizeCol -1 < col)) {
-				if (this.#conf.col.edge) {
-					if (in_keepEdge) {
-						aroundPos.push(cReversi.#edge);
-					}
-					return;
-				} else {
-					col = (sizeCol + col) % sizeCol;
-				}
-			}
-			aroundPos.push([row, col]);
-		});
-		return aroundPos;
+		return indexes;
 	}
 	#indexesUntil(in_indexes, in_item) {
 		const toItem = in_indexes.findIndex(in_ix => this.#getItemByIndex(in_ix) === in_item);
@@ -852,35 +706,15 @@ export class cReversi {
 				return Math.max(in_maxLen, in_row.length);
 			}, 0)
 		};
-		const dirStyle = DIRSTYLE[options.format];
-		const dir = dirStyle.offsetDir;
-		if (dir && !options.edge[dir] && (size[dir] % 2 === 1)) {
-			throw new Error('invalid ' + dir + 's (' + size[dir] + ') for ' + dir + '-loop of ' + options.format);
-		} else {
-			if (!options.edge.row && !options.edge.col && (size.row % 2 !== 0 || size.col % size.row !== 0)) {
-				const reason = [
-					'fully cyclic boards require even-sized rows and columns, ',
-					'with columns being a multiple of rows to limit cyclic path lengths in #initTagIndexesRadiating().'
-				];
-				throw new Error(reason.join(''));
-			}
+		this.#rule = new cGridRule(options.format, size, options.edge);
+		if (!options.edge.row && !options.edge.col && !this.#rule.isCyclicSize()) {
+			throw new Error('unsupported cyclic path length');
 		}
-		this.#conf = {
-			row : {
-				size : size.row,
-				edge : options.edge.row
-			},
-			col : {
-				size : size.col,
-				edge : options.edge.col
-			},
-			dirStyle : dirStyle,
-			tagIndexes : {
-				radiating : [],
-				edgeObjArr : [],
-				cornerSet : new Set(),
-				xInsideSet : new Set()
-			}
+		this.#tagIndexes = {
+			radiating : [],
+			edgeObjArr : [],
+			cornerSet : new Set(),
+			xInsideSet : new Set()
 		};
 		this.#setTable(in_table);
 		this.#area.initialItems = [...this.#area.items];
@@ -892,67 +726,34 @@ export class cReversi {
 		}
 		this.#updateOptionsAll();
 		cReversi.maximizedRecMap.clear();
-		// console.log(this.#conf.tagIndexes);
+		// console.log(this.#tagIndexes);
 	}
 	#initTagIndexesRadiating() {
-		const tagIndexes = this.#conf.tagIndexes;
 		for (let areaIx = 0; areaIx < this.#area.items.length; areaIx++) {
-			const {row : initRow, col : initCol} = this.#indexToPos(areaIx);
-			const radiating = tagIndexes.radiating[areaIx] = [];
-			const dirStyle = this.#getDirections(initRow, initCol);
-			for (let dirIx = 0; dirIx < dirStyle.length; dirIx++) {
-				const ray = [];
-				let cyclic = false;
-				let currRow = initRow;
-				let currCol = initCol;
-				while (true) {
-					const [dr, dc] = this.#getDirection(currRow, currCol, dirIx);
-					currRow += dr;
-					if (this.#conf.row.edge) {
-						if ((currRow < 0) || (this.#conf.row.size - 1 < currRow)) {
-							// out of range
-							break;
-						}
-					} else {
-						currRow = (currRow + this.#conf.row.size) % this.#conf.row.size;
-					}
-					currCol += dc;
-					if (this.#conf.col.edge) {
-						if ((currCol < 0) || (this.#conf.col.size - 1 < currCol)) {
-							// out of range
-							break;
-						}
-					} else {
-						currCol = (currCol + this.#conf.col.size) % this.#conf.col.size;
-					}
-					const currIx = this.#posToIndex(currRow, currCol);
-					if (currIx === areaIx) {
-						// cyclic
-						cyclic = true;
-						break;
-					}
-					ray.push(currIx);
-				}
-				radiating.push({ray, cyclic});
+			const {row, col} = this.#indexToPos(areaIx);
+			const radiating = new Map();
+			for (const [angle, {indexes, cyclic}] of this.#rule.radiating(row, col, false)) {
+				const ray = indexes.map(in_pos => this.#posToIndex(in_pos.row, in_pos.col));
+				radiating.set(angle, {ray, cyclic});
 			}
+			this.#tagIndexes.radiating[areaIx] = radiating;
 		}
 	}
 	#getContiguousLine(in_areaIx, in_neg, in_pos) {
-		const radiating = this.#conf.tagIndexes.radiating[in_areaIx];
-		const P = this.#indexesUntil(radiating[in_pos].ray, cReversi.#dmz);
-		const cyclic = (P.length === radiating[in_pos].ray.length) && radiating[in_pos].cyclic;
+		const radiating = this.#tagIndexes.radiating[in_areaIx];
+		const P = this.#indexesUntil(radiating.get(in_pos).ray, cReversi.#dmz);
+		const cyclic = (P.length === radiating.get(in_pos).ray.length) && radiating.get(in_pos).cyclic;
 		let indexes;
 		if (cyclic) {
 			indexes = [in_areaIx, ...P];
 		} else {
-			const N = this.#indexesUntil(radiating[in_neg].ray, cReversi.#dmz);
+			const N = this.#indexesUntil(radiating.get(in_neg).ray, cReversi.#dmz);
 			indexes = [...N.toReversed(), in_areaIx, ...P];
 		}
 		return {indexes, cyclic};
 	}
 	#appendUniqueEdgeSet(in_newSet, in_cyclic) {
-		const tagIndexes = this.#conf.tagIndexes;
-		const duplicated = tagIndexes.edgeObjArr.some(in_edgeObj => {
+		const duplicated = this.#tagIndexes.edgeObjArr.some(in_edgeObj => {
 			if (in_newSet.size !== in_edgeObj.set.size) {
 				return false;
 			}
@@ -964,19 +765,25 @@ export class cReversi {
 			return true;
 		});
 		if (!duplicated) {
-			tagIndexes.edgeObjArr.push({set : in_newSet, cyclic : in_cyclic});
+			this.#tagIndexes.edgeObjArr.push({set : in_newSet, cyclic : in_cyclic});
 		}
+	}
+	#isLineStable(in_angle) {
+		// in_angle : the direction in which the line extends
+		const angle = ((in_angle % 180) + 180) % 180;
+		return !this.#rule.angleArr.some(in_testAngle => {
+			return this.#rule.rotatable(in_testAngle) && (in_testAngle % 180 !== angle);
+		});
 	}
 	#initTagIndexes() {
 		this.#initTagIndexesRadiating();
-		const pairs = Array.from(this.#conf.dirStyle.pair.entries());
+		const pairs = this.#rule.pairArr;
 		const edgeAdhocMinLength = 6;
-		const tagIndexes = this.#conf.tagIndexes;
 		for (let areaIx = 0; areaIx < this.#area.items.length; areaIx++) {
 			if (this.#getItemByIndex(areaIx) === cReversi.#dmz) {
 				continue;
 			}
-			const radiating = tagIndexes.radiating[areaIx];
+			const radiating = this.#tagIndexes.radiating[areaIx];
 			// (1) edgeObjArr : a structurally stable line protected against flipping from outside, even after tactical rotations
 			/*
 				Edge
@@ -1001,13 +808,13 @@ export class cReversi {
 				if (lineSet.size < edgeAdhocMinLength) {
 					return;
 				}
-				const rotatable = this.rotatableFixedCol(in_angle) || this.rotatableFixedRow(in_angle);
+				const stable = this.#isLineStable(in_angle);
 				const aroundEdgeTest = Array(this.#aroundIndexes(areaIx, true).length).fill(true);
 				for (const lineIx of lineSet) {
 					const aroundArr = this.#aroundIndexes(lineIx, true);
 					for (let dirIx = 0; dirIx < aroundArr.length; dirIx++) {
 						const ix = aroundArr[dirIx];
-						if ((ix !== cReversi.#edge) && ((this.#getItemByIndex(ix) !== cReversi.#dmz) || rotatable)) {
+						if ((ix !== cReversi.#edge) && ((this.#getItemByIndex(ix) !== cReversi.#dmz) || !stable)) {
 							aroundEdgeTest[dirIx] = false;
 						}
 					}
@@ -1054,22 +861,19 @@ export class cReversi {
 					D...
 			*/
 			const isCorner = pairs.every(([in_angle, [in_neg, in_pos]]) => {
-				const N = radiating[in_neg].ray;
-				const P = radiating[in_pos].ray;
+				const N = radiating.get(in_neg).ray;
+				const P = radiating.get(in_pos).ray;
 				if ((N.length === 0) || (P.length === 0)) {
 					return true;
 				}
 				if ((this.#getItemByIndex(N[0]) === cReversi.#dmz) || (this.#getItemByIndex(P[0]) === cReversi.#dmz)) {
-					if (this.rotatableFixedCol(in_angle) || this.rotatableFixedRow(in_angle)) {
-						return false;
-					}
-					return true;
+					return this.#isLineStable(in_angle);
 				}
 				// both sides are available
 				return false;
 			});
 			if (isCorner) {
-				tagIndexes.cornerSet.add(areaIx);
+				this.#tagIndexes.cornerSet.add(areaIx);
 				// (3) xInsideSet : an inland position adjacent to a corner, with no neighboring pieces or DMZ to provide protection
 				const aroundArr = this.#aroundIndexes(areaIx);
 				aroundArr.forEach(in_aroundIx => {
@@ -1078,7 +882,7 @@ export class cReversi {
 						return;
 					}
 					if (testArr.every(in_testIx => this.#getItemByIndex(in_testIx) === cReversi.#empty)) {
-						tagIndexes.xInsideSet.add(in_aroundIx);
+						this.#tagIndexes.xInsideSet.add(in_aroundIx);
 					}
 				});
 			}
@@ -1086,12 +890,12 @@ export class cReversi {
 	}
 	#indexToPos(in_ix) {
 		return {
-			row : Math.floor(in_ix / this.#conf.col.size),
-			col : in_ix % this.#conf.col.size
+			row : Math.floor(in_ix / this.#rule.size.col),
+			col : in_ix % this.#rule.size.col
 		};
 	}
 	#posToIndex(in_row, in_col) {
-		return in_row * this.#conf.col.size + in_col;
+		return in_row * this.#rule.size.col + in_col;
 	}
 	#setItemByIndex(in_ix, in_item) {
 		this.#area.items[in_ix] = in_item;
@@ -1119,23 +923,19 @@ export class cReversi {
 	}
 	#rotateSameRowItems(in_fixedRow, in_deltaCol) {
 		const ix = this.#posToIndex(in_fixedRow, 0);
-		const radiating = this.#conf.tagIndexes.radiating[ix];
-		// in case of loop, neg and pos include the same indexes
-		const [neg, pos] = this.#conf.dirStyle.pair.get(90);
-		this.#rotateItems([ix, ...radiating[pos].ray], in_deltaCol);
+		const radiating = this.#tagIndexes.radiating[ix];
+		this.#rotateItems([ix, ...radiating.get(90).ray], in_deltaCol);
 	}
 	#rotateSameColItems(in_fixedCol, in_deltaRow) {
 		const ix = this.#posToIndex(0, in_fixedCol);
-		const radiating = this.#conf.tagIndexes.radiating[ix];
-		// in case of loop, neg and pos include the same indexes
-		const [neg, pos] = this.#conf.dirStyle.pair.get(0);
-		this.#rotateItems([ix, ...radiating[pos].ray], in_deltaRow);
+		const radiating = this.#tagIndexes.radiating[ix];
+		this.#rotateItems([ix, ...radiating.get(180).ray], in_deltaRow);
 	}
 	#flip(in_player, in_ix, in_dryRun = false) {
-		const radiating = this.#conf.tagIndexes.radiating[in_ix];
+		const radiating = this.#tagIndexes.radiating[in_ix];
 		let flipped = false;
-		for (let i = 0; i < radiating.length; i++) {
-			const ray = radiating[i].ray;
+
+		for (const {ray} of radiating.values()) {
 			const ixArr = [in_ix];
 			let enemyAppears = false;
 			for (let j = 0; j < ray.length; j++) {
@@ -1172,8 +972,7 @@ export class cReversi {
 			if (this.#getItemByIndex(ix) !== in_player) {
 				continue;
 			}
-			const col = ix % this.#conf.col.size;
-			const row = (ix - col) / this.#conf.col.size;
+			const {row, col} = this.#indexToPos(ix);
 			rowSet.add(row);
 			colSet.add(col);
 		}
@@ -1182,12 +981,12 @@ export class cReversi {
 			'fixed-row-rotate' : {
 				targetArr : Array.from(rowSet),
 				rotateFunc : this.#rotateSameRowItems,
-				maxCnt : this.#conf.col.size
+				maxCnt : this.#rule.size.col
 			},
 			'fixed-col-rotate' : {
 				targetArr : Array.from(colSet),
 				rotateFunc : this.#rotateSameColItems,
-				maxCnt : this.#conf.row.size
+				maxCnt : this.#rule.size.row
 			}
 		}
 		const {targetArr, rotateFunc, maxCnt} = setting[in_action];
@@ -1266,7 +1065,7 @@ export class cReversi {
 			const buff = [];
 			for (let areaIx = 0; areaIx < this.#area.items.length; areaIx++) {
 				const aroundArr = this.#aroundIndexes(areaIx);
-				let score = this.#conf.dirStyle.pair.size * 2 - aroundArr.length;
+				let score = this.#rule.angleArr.length - aroundArr.length;
 				aroundArr.forEach(in_aroundIx => {
 					if (this.#area.items[in_aroundIx] === cReversi.#dmz) {
 						score++;
@@ -1293,7 +1092,7 @@ export class cReversi {
 		this.#updateScore_forPlayersEdge();
 	}
 	#updateScore_forPlayersCorner() {
-		for (const cornerIx of this.#conf.tagIndexes.cornerSet) {
+		for (const cornerIx of this.#tagIndexes.cornerSet) {
 			const owner = this.#getItemByIndex(cornerIx);
 			if ((owner === cReversi.#empty) || (owner === cReversi.#dmz)) {
 				continue;
@@ -1304,8 +1103,7 @@ export class cReversi {
 		}
 	}
 	#updateScore_forPlayersEdge() {
-		const tagIndexes = this.#conf.tagIndexes;
-		tagIndexes.edgeObjArr.forEach(in_edgeObj => {
+		this.#tagIndexes.edgeObjArr.forEach(in_edgeObj => {
 			for (const edgeIx of in_edgeObj.set) {
 				const owner = this.#getItemByIndex(edgeIx);
 				if ((owner === cReversi.#dmz) || (owner === cReversi.#empty)) {
@@ -1319,7 +1117,7 @@ export class cReversi {
 						return;
 					}
 					// xInsideSet should be removed
-					if (tagIndexes.xInsideSet.has(in_aroundIx)) {
+					if (this.#tagIndexes.xInsideSet.has(in_aroundIx)) {
 						return;
 					}
 					for (let player = 0; player < cReversi.#maxPlayers; player++) {
@@ -1402,8 +1200,7 @@ export class cReversi {
 		if (in_cand.type !== 'flip') {
 			return 0;
 		}
-		const tagIndexes = this.#conf.tagIndexes;
-		if ((tagIndexes.edgeObjArr.length === 0) && (tagIndexes.cornerSet.size === 0)) {
+		if ((this.#tagIndexes.edgeObjArr.length === 0) && (this.#tagIndexes.cornerSet.size === 0)) {
 			// no edge + no corner = not coastal zone
 			return 0;
 		}
@@ -1428,11 +1225,11 @@ export class cReversi {
 				increased : false
 			}
 		};
-		if (tagIndexes.cornerSet.has(in_cand.ix)) {
+		if (this.#tagIndexes.cornerSet.has(in_cand.ix)) {
 			cReversi.#registerStats('corner');
 			return +999;
 		}
-		const ixInEdge = tagIndexes.edgeObjArr.some(in_edgeObj => {
+		const ixInEdge = this.#tagIndexes.edgeObjArr.some(in_edgeObj => {
 			if (in_edgeObj.set.has(in_cand.ix)) {
 				check.e.indexes = [...in_edgeObj.set];
 				check.e.cyclic = in_edgeObj.cyclic;
@@ -1442,12 +1239,12 @@ export class cReversi {
 			}
 		});
 		const riskCornerSet = new Set();
-		for (const cornerIx of tagIndexes.cornerSet) {
+		for (const cornerIx of this.#tagIndexes.cornerSet) {
 			if (this.#getItemByIndex(cornerIx) === cReversi.#empty) {
 				riskCornerSet.add(cornerIx);
 			}
 		}
-		for (const xInsideIx of tagIndexes.xInsideSet) {
+		for (const xInsideIx of this.#tagIndexes.xInsideSet) {
 			const aroundArr = this.#aroundIndexes(xInsideIx);
 			if (aroundArr.some(in_aroundIx => riskCornerSet.has(in_aroundIx))) {
 				check.x.indexes.push(xInsideIx);
@@ -1506,7 +1303,7 @@ export class cReversi {
 		if (in_cand.type !== 'flip') {
 			return 0;
 		}
-		const pairs = Array.from(this.#conf.dirStyle.pair.values());
+		const pairs = this.#rule.pairArr.map(([in_angle, in_pair]) => in_pair);
 		const lineObjArr = pairs.map(([in_neg, in_pos]) => this.#getContiguousLine(in_cand.ix, in_neg, in_pos));
 		const lineItems = () => lineObjArr.map(in_line => this.#items(in_line.indexes));
 		const currRadiatingLines = lineItems();
@@ -1563,15 +1360,15 @@ export class cReversi {
 			}
 			return null;
 		}
-		const pairs = Array.from(this.#conf.dirStyle.pair.values());
+		const pairs = this.#rule.pairArr.map(([in_angle, in_pair]) => in_pair);
 		for (let ix = 0; ix < this.#area.items.length; ix++) {
 			if (this.#getItemByIndex(ix) !== in_player) {
 				continue;
 			}
-			const radiating = this.#conf.tagIndexes.radiating[ix];
-			const isSafe = pairs.every(([in_neg, in_pos])  => {
-				const N = findNeighbor(radiating[in_neg].ray);
-				const P = findNeighbor(radiating[in_pos].ray);
+			const radiating = this.#tagIndexes.radiating[ix];
+			const isSafe = pairs.every(([in_neg, in_pos]) => {
+				const N = findNeighbor(radiating.get(in_neg).ray);
+				const P = findNeighbor(radiating.get(in_pos).ray);
 				// player reachs all the way to the board edge, or to the DMZ
 				if ((N === null) || (N === cReversi.#dmz)) {
 					return true;
@@ -1796,8 +1593,8 @@ export class cReversi {
 			// use the parent container as the positioning reference for absolutely positioned cells
 			container.style.position = 'relative';
 		}
-		for (let row = 0; row < this.#conf.row.size; row++) {
-			for (let col = 0; col < this.#conf.col.size; col++) {
+		for (let row = 0; row < this.#rule.size.row; row++) {
+			for (let col = 0; col < this.#rule.size.col; col++) {
 				const bgcolor = bg.get(this.#getItemByPos(row, col));
 				const id = '_' + row + 'x' + col;
 				let cell = container.querySelector('#' + id);
@@ -1809,8 +1606,7 @@ export class cReversi {
 				}
 				let l = rightMargin + (cellSize + cellMargin) * col;
 				let t = rightMargin + (cellSize + cellMargin) * row;
-				const dirStyle = this.#conf.dirStyle;
-				const dir = dirStyle.offsetDir;
+				const dir = this.#rule.shift;
 				if (dir) {
 					const pos = {row, col};
 					if (pos[dir] % 2 === 1) {
@@ -1848,9 +1644,9 @@ export class cReversi {
 		Object.keys(sources).forEach(in_key => {
 			console.log('*** ' + in_key + ' ***');
 			const data = sources[in_key];
-			for (let row = 0; row < this.#conf.row.size; row++) {
+			for (let row = 0; row < this.#rule.size.row; row++) {
 				const items = [];
-				for (let col = 0; col < this.#conf.col.size; col++) {
+				for (let col = 0; col < this.#rule.size.col; col++) {
 					const ix = this.#posToIndex(row, col);
 					items.push(data[ix]);
 				}
@@ -2003,21 +1799,11 @@ export class cReversi {
 			return false;
 		}
 	}
-	#rotatableTable(in_cyclic, in_rotatableAngle, in_angle = null) {
-		const rotatable = in_cyclic && this.#conf.dirStyle.pair.has(in_rotatableAngle);
-		if (in_angle === null) {
-			return rotatable;
-		} else {
-			return rotatable && (in_rotatableAngle !== in_angle);
-		}
+	rotatableFixedCol() {
+		return this.#rule.rotatableFixedCol();
 	}
-	rotatableFixedCol(in_angle = null) {
-		const rotatableAngle = 0;
-		return this.#rotatableTable(!this.#conf.row.edge, rotatableAngle, in_angle);
-	}
-	rotatableFixedRow(in_angle = null) {
-		const rotatableAngle = 90;
-		return this.#rotatableTable(!this.#conf.col.edge, rotatableAngle, in_angle);
+	rotatableFixedRow() {
+		return this.#rule.rotatableFixedRow();
 	}
 	getLast(in_conditions = {}) {
 		// in_conditions : {who, action, row, col, delta}

@@ -84,25 +84,37 @@ export class cGridRule {
 		this.size = in_size;
 		this.#edge = in_edge;
 		for (const angle of this.#rule.delta.keys()) {
-			let enable;
+			let loop, compatible = true;
 			switch (angle) {
 			case 0 :
 			case 180 :
-				enable = !this.#edge.row;
+				loop = !this.#edge.row;
 				break;
 			case 90 :
 			case 270 :
-				enable = !this.#edge.col;
+				loop = !this.#edge.col;
 				break;
 			default :
-				enable = !this.#edge.row && !this.#edge.col;
+				loop = !this.#edge.row && !this.#edge.col;
+				compatible = this.isCyclicSize();
 				break;
 			}
-			this.#rotatable.set(angle, enable);
+			this.#rotatable.set(angle, loop && compatible);
 		}
+	}
+	isCyclicSize() {
+		return (this.size.col % this.size.row === 0) || (this.size.row % this.size.col === 0);
 	}
 	get shift() {
 		return this.#rule.shift;
+	}
+	get angleArr() {
+		return Array.from(this.#rule.delta.keys());
+	}
+	get pairArr() {
+		return this.angleArr.filter(in_angle => in_angle < 180).map(in_angle => {
+			return [in_angle, [in_angle, in_angle + 180]];
+		});
 	}
 	rotatable(in_angle) {
 		return this.#rotatable.get(cGridRule.#angleKey(in_angle)) ?? false;
@@ -114,11 +126,6 @@ export class cGridRule {
 	rotatableFixedRow() {
 		return this.rotatable(90);
 		//return this.rotatable(270);
-	}
-	ensureCyclicRayLength() {
-		if (!this.#edge.row && !this.#edge.col && this.size.col % this.size.row !== 0) {
-			throw new Error('unsupported cyclic path length');
-		}
 	}
 	#next(in_row, in_col, in_angle) {
 		/*
@@ -177,7 +184,7 @@ export class cGridRule {
 				cyclic = true;
 				break;
 			}
-			indexes.push(next)
+			indexes.push(next);
 		}
 		return {indexes, cyclic};
 	}
