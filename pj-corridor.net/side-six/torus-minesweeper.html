@@ -1,0 +1,1473 @@
+<html>
+<head>
+<!-- MIT License Copyright (c) 2024 pj-corridor.net -->
+<meta name='viewport' content='width=device-width, user-scalable=no, initial-scale=1, maximum-scale=1' />
+<meta charset='utf-8' />
+<script async src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7863584801355594' crossorigin='anonymous'></script>
+<script type='importmap'>
+{
+	"imports" : {
+		"three" : "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.min.js",
+		"utils" : "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/utils/BufferGeometryUtils.js",
+		"basic" : "./basic-functions.js",
+		"side6" : "./side-six.js",
+		"sweep" : "./minesweeper.js",
+		"sound" : "./sound-effect.js"
+	}
+}
+</script>
+</head>
+<body>
+<script type='module'>
+
+import * as THREE from 'three';
+import * as UTILS from 'utils';
+import {
+	getResource,
+	postResource,
+	getParam,
+	DEBUG,
+	COLOR,
+	randomString,
+	snapToNotch,
+	snapToPI,
+	snapTo05PI,
+	createPeriodicSin,
+	createPeriodicCos,
+	pseudoMessageDigest1,
+	pseudoMessageDigest2,
+	beep,
+	isEmulated,
+	throttling,
+	thresholding,
+	debouncing,
+	nonReentrantAsync,
+	autoTransition,
+	makeSpeaker,
+	startDialog,
+	factoryBuilder,
+	arrRand,
+	arrTrim,
+	cEase,
+	cApproximateMap,
+	cApproximateSet,
+	cCyclicMap,
+	cCyclicValues,
+	forEachCombination,
+	cChart,
+	clipArea,
+	clipClearArea,
+	fillRoundRect,
+	XYZ,
+	VEC3,
+	DIRECTION,
+	ndcFromEvent,
+	ndcToAbs,
+	getWorldVec3,
+	getWorldUp,
+	instanceInAncestor,
+	lookAtWithoutRotation,
+	safeMergeGeometry,
+	makeTrapezoidGeometryParts,
+	trapezoidGeometryUtil,
+	roundBoxGeometry,
+	roundRegularBoxGeometry,
+	roundTrapezoidGeometry,
+	capsuleConfigure,
+	customCapsuleGeometry,
+	cSphericalWorld
+} from 'basic';
+import {
+	cCylinderStructure,
+	cTorusStructure,
+	CHAMFERED_SURFACE_IX,
+	allSharedHexFlatToppedFactory,
+	allSharedHexPointyToppedFactory,
+	allSharedSquareFactory,
+	angleSharedHexFlatToppedFactory,
+	angleSharedHexPointyToppedFactory,
+	angleSharedSquareFactory,
+	updateChamferedGeometry,
+	cCylinderColonyBoard,
+	cCylinderColonyPuzzle,
+	cTorusColonyBoard,
+	cTorusColonyPuzzle,
+	hexCornerMargin,
+} from 'side6';
+import {cMinesweeper} from 'sweep';
+import * as SOUND from 'sound';
+
+const GRAY1 = COLOR.hGray(50);
+const GRAY2 = COLOR.hGray(80);
+const GRAY3 = COLOR.hGray(110);
+
+const RED = 0xFF0000;
+
+const DARKYELLOW = 0x999937;
+
+const BLUE1 = 0x3333CC;
+const BLUE2 = 0x4444CC;
+const BLUE3 = 0x5555CC;
+const BLUE4 = 0x6666CC;
+const BLUE5 = 0x7777CC;
+const BLUE6 = 0x8888CC;
+const BLUE7 = 0x9999CC;
+const BLUE8 = 0xAAAACC;
+
+const BGCOLOR = GRAY1;
+const CLOSED = GRAY3;
+const DMZ = GRAY2;
+const HIGHLIGHT = DARKYELLOW;
+const BOMBED = RED;
+const OPENED0 = BLUE8;
+const OPENED1 = BLUE7;
+const OPENED2 = BLUE6;
+const OPENED3 = BLUE5;
+const OPENED4 = BLUE4;
+const OPENED5 = BLUE3;
+const OPENED6 = BLUE2;
+const OPENED7 = BLUE1;
+
+class cBiMap extends Map {
+	getValue(in_key) {
+		return this.get(in_key);
+	}
+	getKeys(in_value) {
+		const arr = [];
+		for (const [key, value] of this) {
+			if (value === in_value) {
+				arr.push(key);
+			}
+		}
+		return arr;
+	}
+	getKey(in_value) {
+		const arr = this.getKeys(in_value);
+		if (arr.length > 0) {
+			return arr[0];
+		} else {
+			return undefined;
+		}
+	}
+}
+
+const gColorTable = new cBiMap([
+	[BOMBED, cMinesweeper.BOMBED],
+	[CLOSED, cMinesweeper.CLOSED],
+	[DMZ, cMinesweeper.DMZ],
+	[OPENED0, 0],
+	[OPENED1, 1],
+	[OPENED2, 2],
+	[OPENED3, 3],
+	[OPENED4, 4],
+	[OPENED5, 5],
+	[OPENED6, 6],
+	[OPENED7, 7]
+]);
+
+function codeToColorValue(in_code) {
+	return gColorTable.getKey(in_code);
+}
+
+function codeToColorTable(in_table) {
+	return in_table.map(in_r => in_r.map(in_c => codeToColorValue(in_c)));
+}
+
+function colorToCodeValue(in_color) {
+	return gColorTable.getValue(in_color);
+}
+
+function colorToCodeTable(in_table) {
+	return in_table.map(in_r => in_r.map(in_c => colorToCodeValue(in_c)));
+}
+
+class gTextureCanvas {
+	static #map = new Map();
+	static #latestId = null;
+	static create(in_w, in_h) {
+		gTextureCanvas.#latestId = Symbol();
+		const canvas = document.createElement('canvas');
+		gTextureCanvas.#map.set(gTextureCanvas.#latestId, canvas);
+		canvas.width = in_w;
+		canvas.height = in_h;
+		const ctx = canvas.getContext('2d');
+		ctx.globalAlpha = 1;
+		ctx.globalCompositeOperation = 'source-over';
+		ctx.fillStyle = '#ffffff';
+		ctx.fillRect(0, 0, in_w, in_h);
+		return {id : gTextureCanvas.#latestId, w : in_w, h : in_h, ctx : ctx};
+	}
+	static getTexture(in_id) {
+		// CanvasTexture only references the canvas. It does not copy its pixels
+		const texture = new THREE.CanvasTexture(gTextureCanvas.#map.get(in_id));
+		texture.flipY = false;
+		texture.needsUpdate = true;
+		return texture;
+	}
+	static get texture() {
+		return gTextureCanvas.getTexture(gTextureCanvas.#latestId);
+	}
+}
+
+const bombed100x100TextureFactory = factoryBuilder(() => {
+	const {w, h, ctx} = gTextureCanvas.create(100, 100);
+	const count = 250;
+	for (let i = 0; i < count; i++) {
+		const x = Math.random() * w;
+		const y = Math.random() * h;
+		const r = Math.random() * 20;
+		const gradient = ctx.createRadialGradient(x, y, 0, x, y, r);
+		const hex = (Math.random() > 0.5) ? 0xFFFFFF : 0x000000;
+		gradient.addColorStop(0, COLOR.sRGBA(hex, 127));
+		gradient.addColorStop(1, COLOR.sRGBA(hex, 0));
+		ctx.beginPath();
+		ctx.arc(x, y, r, 0, Math.PI * 2, false);
+		ctx.fillStyle = gradient;
+		ctx.fill();
+	}
+	return gTextureCanvas.texture;
+});
+
+const dmz100x100TextureFactory = factoryBuilder(in_digit => {
+	const {w, h, ctx} = gTextureCanvas.create(100, 100);
+	ctx.globalCompositeOperation = 'multiply';
+	const cross = {
+		width : 10,
+		length : (w ** 2 + h ** 2) ** 0.5 * 0.5
+	};
+	const steps = Math.floor(cross.width / 2);
+	for (let i = 0; i < steps; i++) {
+		const curr = {
+			color : COLOR.sGray(1 - i / (steps - 1)),
+			width : cross.width - i * 2,
+			length : cross.length - i * 2
+		};
+		const drawLine = () => {
+			ctx.beginPath();
+			ctx.moveTo(curr.length / 2 * -1, 0);
+			ctx.lineTo(curr.length / 2 * +1, 0);
+			ctx.stroke();
+		};
+		ctx.lineCap = 'round';
+		ctx.lineWidth = curr.width;
+		ctx.strokeStyle = curr.color;
+		// 1st line
+		ctx.save();
+		ctx.translate(w / 2, h / 2);
+		drawLine();
+		// 2nd line
+		ctx.save();
+		ctx.rotate(Math.PI / 2);
+		drawLine();
+		ctx.restore();
+		ctx.restore();
+	}
+	return gTextureCanvas.texture;
+});
+
+const digit100x100TextureFactory = factoryBuilder(in_digit => {
+	const {w, h, ctx} = gTextureCanvas.create(100, 100);
+	ctx.fillStyle = '#333333';
+	ctx.textAlign = 'center';
+	ctx.textBaseline = 'middle';
+	ctx.font = 'bold ' + Math.floor(Math.min(w, h) * 0.8) + 'px cursive';
+	const offsetY = h * 0.1;
+	ctx.fillText(in_digit, w / 2, h / 2 + offsetY);
+	return gTextureCanvas.texture;
+});
+
+const materialFactory = factoryBuilder((in_color, in_unitSize) => {
+	const material = new THREE.MeshLambertMaterial();
+	material.userData.rotatableTexture = false;
+	const setTexture = (() => {
+		return (in_texture, in_textureSize) => {
+			material.map = in_texture;
+			material.map.wrapS = THREE.ClampToEdgeWrapping;
+			material.map.wrapT = THREE.ClampToEdgeWrapping;
+			const zoom = in_unitSize * in_textureSize;
+			material.map.offset.set(0.5 - 1 / zoom / 2, 0.5 - 1 / zoom / 2);
+			material.map.repeat.set(1 / zoom, 1 / zoom);
+		};
+	})();
+	material.color = new THREE.Color(in_color);
+	let texture;
+	switch (in_color) {
+	case BOMBED :
+		texture = bombed100x100TextureFactory.create();
+		setTexture(texture, 1.5);
+		break;
+	case CLOSED :
+		break;
+	case DMZ :
+		texture = dmz100x100TextureFactory.create();
+		setTexture(texture, 1.0);
+		break;
+	default :
+		const digit = colorToCodeValue(in_color);
+		if (digit !== undefined) {
+			texture = digit100x100TextureFactory.create(digit);
+			setTexture(texture, 0.8);
+			material.userData.rotatableTexture = true;
+		}
+		break;
+	}
+	return material;
+});
+
+function getShellColor(in_object) {
+	return in_object.material[CHAMFERED_SURFACE_IX].color.getHex();
+}
+
+function setShellColor(in_object, in_color) {
+	in_object.material[CHAMFERED_SURFACE_IX] = materialFactory.create(in_color, in_object.geometry.userData.size);
+}
+
+const COLONY_SIZE = 400;
+
+/*
+
+	    +-------+-----------+
+	   /|      /|          /|
+	  / |     / |         / |
+	 /  |    /  |        /  |
+	+-------+-----------+---------------> row-0
+	|   |   |   |       |   |
+	|   +---|---+-------|---+
+	|  /    |  /        |  /
+	+-------+-----------+---------------> row-i
+	|/      |/          |/
+	+-------+-----------+
+	|       |
+	|       |
+	v       v
+	col-0   col-j
+
+	* cylinder oriented around the x-axis
+	- row : a position along the circumference of the cylinder
+	- col : a position along the height of the cylinder
+
+*/
+
+function updateTorusPiece(in_structure, in_piece, in_deltaAngle, in_row, in_col) {
+	const poloidalAngle = in_structure.locationToRowAngle(in_row, in_col) + in_deltaAngle;
+	const knowledge = in_structure.knowledgeByPoloidalAngle(poloidalAngle);
+	updateChamferedGeometry(
+		in_piece.geometry,
+		knowledge.tWidth,
+		knowledge.bWidth,
+		knowledge.height,
+		knowledge.rotation
+	);
+	const angle = in_structure.toroidalAngle(in_structure.locationToCol(in_row, in_col));
+	in_piece.position.copy(in_structure.position(poloidalAngle, angle));
+	in_piece.quaternion.copy(in_structure.locationToQuaternion(in_row, in_col));
+}
+
+const gCyclicLevels = ((in_diameter) => {
+	const topologyMap = new Map([
+		['hexFlatTopped', {
+			factory : angleSharedHexFlatToppedFactory,
+			rowRatio : 1,
+			halfShift : cTorusStructure.halfShift.FIXED_COL
+		}],
+		['hexPointyTopped', {
+			factory : angleSharedHexPointyToppedFactory,
+			rowRatio : Math.sqrt(3) / 2,
+			halfShift : cTorusStructure.halfShift.FIXED_ROW
+		}],
+		['square', {
+			factory : angleSharedSquareFactory,
+			rowRatio : 1,
+			halfShift : cTorusStructure.halfShift.NONE
+		}]
+	]);
+	const conf = {
+		rZoom : 1.2,
+		tWeight : 0.5,
+		minorRatio : 0.5
+	};
+	const levelArr = [
+		{
+			format : 'hexFlatTopped',
+			dmz : false,
+			rows : 10,
+			cols : 20,
+			bomb : 22
+		},
+		{
+			format : 'hexFlatTopped',
+			dmz : true,
+			rows : 10,
+			cols : 20,
+			bomb : 22
+		},
+		{
+			format : 'square',
+			dmz : false,
+			rows : 10,
+			cols : 20,
+			bomb : 22
+		},
+		{
+			format : 'square',
+			dmz : true,
+			rows : 10,
+			cols : 20,
+			bomb : 22
+		},
+		{
+			format : 'hexFlatTopped',
+			dmz : false,
+			rows : 10,
+			cols : 20,
+			bomb : 30
+		},
+		{
+			format : 'hexFlatTopped',
+			dmz : true,
+			rows : 10,
+			cols : 20,
+			bomb : 30
+		},
+		{
+			format : 'square',
+			dmz : false,
+			rows : 10,
+			cols : 20,
+			bomb : 30
+		},
+		{
+			format : 'square',
+			dmz : true,
+			rows : 10,
+			cols : 20,
+			bomb : 30
+		},
+		{
+			format : 'hexFlatTopped',
+			dmz : false,
+			rows : 15,
+			cols : 30,
+			bomb : 75
+		},
+		{
+			format : 'hexFlatTopped',
+			dmz : true,
+			rows : 15,
+			cols : 30,
+			bomb : 75
+		},
+		{
+			format : 'square',
+			dmz : false,
+			rows : 15,
+			cols : 30,
+			bomb : 75
+		},
+		{
+			format : 'square',
+			dmz : true,
+			rows : 15,
+			cols : 30,
+			bomb : 75
+		}
+	];
+	const edgeRow = false;
+	const edgeCol = false;
+	const values = new cCyclicValues();
+	levelArr.forEach(in_level => {
+		const topology = topologyMap.get(in_level.format);
+		const rows = in_level.rows;
+		const cols = in_level.cols;
+		const majorRadius = in_diameter / 2 * conf.rZoom;
+		const minorRadius = majorRadius * conf.minorRatio;
+		const rowRatio = topology.rowRatio;
+		const unitSize = 2 * minorRadius * Math.tan(Math.PI / rows) / rowRatio;
+		const minWidth = 2 * (majorRadius - minorRadius) * Math.tan(Math.PI / cols);
+		const unitThick = Math.min(unitSize, minWidth) * conf.tWeight;
+		const st = new cTorusStructure(
+			rows,
+			cols,
+			majorRadius,
+			minorRadius,
+			unitSize,
+			topology.halfShift
+		);
+		const pieces = [];
+		const tubeRatio = (minorRadius - unitThick) / minorRadius;
+		const torusRatio = (majorRadius - minorRadius) / (majorRadius - minorRadius + unitThick);
+		const innerRatio = Math.min(tubeRatio, torusRatio);
+		for (let row = 0; row < rows; row++) {
+			for (let col = 0; col < cols; col++) {
+				const initialPoloidalAngle = st.locationToRowAngle(row, col);
+				const geometry = topology.factory.create(
+					unitSize,
+					innerRatio,
+					unitThick,
+					initialPoloidalAngle
+				);
+				const materials = [
+					materialFactory.create(CLOSED, unitSize),
+					materialFactory.create(BGCOLOR, unitSize)
+				];
+				const piece = new THREE.Mesh(geometry, materials);
+				updateTorusPiece(st, piece, 0, row, col); // MOD
+				pieces.push(piece);
+			}
+		}
+		let name = in_level.format;
+		if (in_level.dmz) {
+			name += '(' + in_level.bomb + '/' + (in_level.rows * in_level.cols - in_level.bomb ) + ')';
+		} else {
+			name += '(' + in_level.bomb + '/' + (in_level.rows * in_level.cols) + ')';
+		}
+		values.push({
+			name : name,
+			size : unitSize,
+			rows : in_level.rows,
+			cols : in_level.cols,
+			bomb : in_level.bomb,
+			options : {
+				dmz : in_level.dmz ? in_level.bomb : 0,
+				edge : {
+					row : edgeRow,
+					col : edgeCol
+				},
+				format : in_level.format
+			},
+			structure : st,
+			pieces : pieces
+		});
+	});
+	return values;
+})(COLONY_SIZE);
+
+/*
+	gWorld (cSphericalWorld)
+		|
+		+-- gColony (cXxxxxColonyBoard)
+			|
+			+-- gColony.children <--- gCyclicLevels[n].pieces
+*/
+
+const gColonyClass = cTorusColonyBoard;
+const gColony = new gColonyClass(getShellColor);
+
+const WORLD_RADIUS = COLONY_SIZE * 10;
+const WORLD_INIT_ZOOM = WORLD_RADIUS / 2;
+
+const gWorld = new cSphericalWorld(WORLD_RADIUS);
+gWorld.add(gColony);
+gWorld.moveView(0.5, 0.5);
+gWorld.motionZoom2(WORLD_INIT_ZOOM, 1000);
+
+class cScoreManager {
+	static #scoreMap = new Map();
+	static getCategory(in_category) {
+		return cScoreManager.#scoreMap.get(in_category);
+	}
+	static setCategory(in_category, in_score) {
+		cScoreManager.#scoreMap.set(in_category, in_score);
+	}
+	static deltaCategory(in_category, in_delta) {
+		const score = cScoreManager.getCategory(in_category) + in_delta;
+		cScoreManager.setCategory(in_category, score);
+	}
+	static #timer = {id : null, hookSet : new Set()};
+	static registerHook(in_hook) {
+		cScoreManager.#timer.hookSet.add(in_hook);
+	}
+	static removeHook(in_hook) {
+		cScoreManager.#timer.hookSet.delete(in_hook);
+	}
+	static clearHook() {
+		cScoreManager.#timer.hookSet.clear();
+	}
+	static stopTimer() {
+		if (cScoreManager.#timer.id) {
+			clearInterval(cScoreManager.#timer.id);
+		}
+		cScoreManager.#timer.id = null;
+	}
+	static startTimer(in_interval = 1000) {
+		cScoreManager.stopTimer();
+		cScoreManager.#timer.id = setInterval(() => {
+			for (const hook of cScoreManager.#timer.hookSet) {
+				(hook)(cScoreManager.#scoreMap);
+			}
+		}, in_interval);
+	}
+}
+
+class gScore extends cScoreManager {
+	static #categories = {
+		reckless : {
+			left : '0%',
+			elem : null
+		},
+		rotation : {
+			left : '22%',
+			elem : null
+		},
+		waste : {
+			left : '44%',
+			elem : null
+		}
+	};
+	static #viewerContainer = null
+	static setupViewer() {
+		if (gScore.#viewerContainer) {
+			return;
+		}
+		gScore.#viewerContainer = document.createElement('div');
+		Object.assign(gScore.#viewerContainer.style, {
+			pointerEvents : 'none',
+			opacity : '0',
+			position : 'absolute',
+			fontFamily : 'cursive',
+			color : '#cccccc',
+			left : '5%',
+			bottom : '10%',
+			width : '90%'
+
+		});
+		document.body.appendChild(gScore.#viewerContainer);
+		Object.keys(gScore.#categories).forEach(in_key => {
+			const category = gScore.#categories[in_key];
+			category.elem = document.createElement('div');
+			Object.assign(category.elem.style, {
+				pointerEvents : 'none',
+				position : 'absolute',
+				left : category.left,
+				width : '20%'
+			});
+			gScore.#viewerContainer.appendChild(category.elem);
+		});
+	}
+	static start() {
+		gScore.stop();
+		Object.keys(gScore.#categories).forEach(in_key => {
+			gScore.setCategory(in_key, 0);
+			gScore.addScore(in_key, 0);
+		});
+		gScore.registerHook(in_scoreMap => {
+			gScore.addScore('waste', 1);
+		});
+		gScore.startTimer();
+		autoTransition(gScore.#viewerContainer, 'opacity 1s ease-out', '0', '1');
+	}
+	static stop() {
+		gScore.clearHook();
+		gScore.stopTimer();
+		autoTransition(gScore.#viewerContainer, 'opacity 1s ease-out', '1', '0');
+	}
+	static addScore(in_category, in_added) {
+		const next = gScore.getCategory(in_category) + in_added;
+		gScore.setCategory(in_category, next);
+		const elem = gScore.#categories[in_category].elem;
+		elem.textContent = in_category + ' : ' + next;
+	}
+}
+
+gScore.setupViewer();
+
+let gMinesweeper = null;
+
+class cWarpLine {
+	static #speed = 10;
+	static #gradation = 10;
+	constructor(in_canvas) {
+		const w = in_canvas.width;
+		const h = in_canvas.height;
+		this.ctx = in_canvas.getContext('2d');
+		this.box = new THREE.Box2(
+			new THREE.Vector2(0, 0),
+			new THREE.Vector2(w, h)
+		);
+		this.from = new THREE.Vector2(w / 2, h / 2);
+		this.#reset();
+	}
+	#reset() {
+		const angle = Math.random() * Math.PI * 2;
+		this.direction = new THREE.Vector2(Math.cos(angle), Math.sin(angle));
+		this.speed = Math.random() * cWarpLine.#speed + 5;
+		this.length = 0;
+	}
+	#curVec(in_scalar) {
+		return this.from.clone().add(this.direction.clone().multiplyScalar(in_scalar));
+	}
+	#drawGrayLine(in_from, in_to, in_grayScale) {
+		this.ctx.strokeStyle = COLOR.sGray(in_grayScale);
+		this.ctx.beginPath();
+		this.ctx.moveTo(in_from.x, in_from.y);
+		this.ctx.lineTo(in_to.x, in_to.y);
+		this.ctx.stroke();
+	}
+	update() {
+		this.length += this.speed;
+		const to = this.#curVec(this.length);
+		if (this.box.containsPoint(to)) {
+			const notch = this.length / cWarpLine.#gradation;
+			for (let i = 0; i < cWarpLine.#gradation; i++) {
+				this.#drawGrayLine(
+					this.#curVec(notch * i),
+					this.#curVec(notch * (i + 1)),
+					255 / cWarpLine.#gradation * (i + 1)
+				);
+			}
+		} else {
+			/*
+				*** NOTE ***
+				even if overwritung using black,
+				this.#drawGrayLine(this.from, to, 0x00);
+				smudge of white line will remain.
+			*/
+			this.#reset();
+		}
+	}
+}
+
+function warpViewProgress(in_canvas, in_lineCount) {
+	const warpLines = [];
+	for (let i = 0; i < in_lineCount; i++) {
+		warpLines.push(new cWarpLine(in_canvas));
+	}
+	return () => {
+		warpLines.forEach(in_line => {
+			in_line.update();
+		});
+	}
+}
+
+function complete() {
+	const progress = warpViewProgress(gBackgroundCanvas, 50);
+	gWorld.addAnimationHook(progress);
+	const duration = 2000;
+	gWorld.motionZoom2(WORLD_RADIUS * 1.5, duration * 0.9);
+	setTimeout(() => {
+		gWorld.removeAnimationHook(progress);
+		const dialog = document.createElement('div');
+		Object.assign(dialog.style, {
+			width : 'auto',
+			height : 'auto',
+			color : 'white',
+			background : 'black',
+			borderRadius : '1em',
+			padding : '1.5em'
+		});
+		let waste = gScore.getCategory('waste');
+		if (waste < 10) {
+			waste += ' ( fidiculously fast )';
+		}
+		if (waste > 180) {
+			waste += ' ( like a tortoise )';
+		}
+		let reckless = gScore.getCategory('reckless');
+		if (reckless === 0) {
+			reckless += ' ( cool )';
+		}
+		if (reckless > 100) {
+			reckless += ' ( ironically amazing )';
+		}
+		let rotation = gScore.getCategory('rotation');
+		if (rotation === 0) {
+			rotation += ' ( endured well )';
+		}
+		([
+			'<div>Congratulation !!</div>',
+			'<div>your score is as follows.</div>',
+			'<ul>',
+			'<li>waste : ' + waste + '</li>',
+			'<li>reckless : ' + reckless + '</li>',
+			'<li>rotation : ' + rotation + '</li>',
+			'</ul>',
+			'<br />',
+			'<div>Thanks to your wisdom, peace in the universe has been preserved.</div>',
+			'<div>Click to go next stage.</div>'
+		]).forEach(in_fragment => {
+			dialog.innerHTML += in_fragment;
+		});
+		startDialog(dialog, async () => {
+			drawCosmicView(gBackgroundCanvas, 400, 50);
+			await nextLevel(false);
+			gWorld.motionZoom2(WORLD_INIT_ZOOM, 1000);
+		});
+	}, duration);
+}
+
+function poloidalRotateTorus(in_structure, in_colony, in_deltaAngle) {
+	const pieceArr = [];
+	for (let row = 0; row < in_structure.rows; row++) {
+		for (let col = 0; col < in_structure.cols; col++) {
+			const piece = in_colony.locationToPiece(row, col);
+			pieceArr.push({piece, row, col});
+		}
+	}
+	for (const {piece, row, col} of pieceArr) {
+		// defer updateTorusPiece() to prevent retrieving an already moved piece.
+		updateTorusPiece(in_structure, piece, in_deltaAngle, row, col);
+	}
+	in_structure.crossSectionRotation += in_deltaAngle;
+}
+
+function initialPoloidalRotation() {
+	const st = gColony.currPiecesCache.structure;
+	const lastAngle = Math.PI / 4 * -1;
+	const ease = new cEase(0, lastAngle, 1000);
+	let prevAngle = 0;
+	const progress = () => {
+		const currAngle = ease.currentEasingOut();
+		poloidalRotateTorus(st, gColony, currAngle - prevAngle);
+		prevAngle = currAngle;
+		if (currAngle === lastAngle) {
+			gWorld.removeAnimationHook(progress);
+			gInitialRotating = false;
+		}
+	};
+	gInitialRotating = true;
+	gWorld.addAnimationHook(progress);
+}
+
+function initialRotation() {
+	initialPoloidalRotation();
+}
+
+(in_level => {
+	if (typeof in_level === 'number') {
+		gCyclicLevels.setCurrentIndex(in_level);
+	}
+})(getParam('level'));
+
+const ID_PREV_LEVEL = randomString();
+const ID_NEXT_LEVEL = randomString();
+
+async function updateLevel(in_curr) {
+	const black = 0x000000;
+	await gWorld.motionFog(black, 0, 100);
+	gColony.setupPieces(in_curr.pieces, in_curr.structure);
+	await gWorld.motionFog(black, 100, 0);
+	const prev = gCyclicLevels.prevValue();
+	const next = gCyclicLevels.nextValue();
+	document.getElementById(ID_PREV_LEVEL).innerText = prev.name;
+	document.getElementById(ID_NEXT_LEVEL).innerText = next.name;
+	resetFocus();
+	gMinesweeper = new cMinesweeper(in_curr.rows, in_curr.cols, in_curr.bomb, in_curr.options);
+	dynamicUpdate(gMinesweeper.getRiskTable(), false);
+	gScore.start();
+	initialPoloidalRotation(); 
+}
+
+updateLevel(gCyclicLevels.currValue());
+
+/*
+	*** NOTE ***
+	in Safari, using await to get audio will cause the process to fail.
+	I'm not sure of the reason, but top-level await might be the cause.
+	this time use then() to avoid the issue.
+*/
+
+let SE_BEEP = beep(2000);
+let SE_DUMMY = beep(10);
+let SE_MOVED = SE_BEEP;
+let SE_ERROR = SE_BEEP;
+let SE_BOMBED = beep(2500, 100, 0.6);
+
+SOUND.MOVED.then(in_decompress => {
+	SE_MOVED = new Audio('data:audio/mpeg;base64,' + in_decompress);
+});
+
+SOUND.ERROR.then(in_decompress => {
+	SE_ERROR = new Audio('data:audio/mpeg;base64,' + in_decompress);
+});
+
+SOUND.RELEASE.then(in_decompress => {
+	SE_BOMBED = new Audio('data:audio/mpeg;base64,' + in_decompress);
+});
+
+let gInitialRotating = false;
+
+function uiIsOperatable() {
+	return gColony.isOperatable && !gInitialRotating;
+}
+
+function uiOverview() {
+	if (!uiIsOperatable()) {
+		return;
+	}
+	const duration = {
+		c2o : 500,
+		camera : 1000,
+		wait : 3000,
+		o2c : 500
+	};
+	const hook = gColony.makeSwitchViewProgress(true, duration.c2o, () => {
+		gWorld.removeAnimationHook(hook);
+		gWorld.motionViewFrom(VEC3(0, 1, 0), duration.camera);
+	});
+	gWorld.addAnimationHook(hook);
+	setTimeout(() => {
+		const hook = gColony.makeSwitchViewProgress(false, duration.o2c, () => {
+			gWorld.removeAnimationHook(hook);
+		});
+		gWorld.addAnimationHook(hook);
+	}, duration.wait);
+}
+
+function uiHelp() {
+	const url = {
+		ver : './version.txt',
+		img : './side-six-minesweeper-help.gif',
+		src : 'https://github.com/nakayama-kazuki/202x/commit/'
+	};
+	const dialog = document.createElement('div');
+	Object.assign(dialog.style, {
+		width : 'auto',
+		height : 'auto',
+		background : 'white',
+		borderRadius : '1em',
+		padding : '1em'
+	});
+	dialog.innerHTML += '<div><img src="' + url.img + '" /></div>';
+	const verLabel = document.createElement('div');
+	Object.assign(verLabel.style, {
+		textAlign : 'right'
+	});
+	dialog.appendChild(verLabel);
+	getResource(url.ver).then(in_hash => {
+		verLabel.innerHTML = 'version : <a href="' + url.src + in_hash + '">' + in_hash.substring(0, 7) + '</a>';
+		verLabel.addEventListener('mousedown', in_e => in_e.stopPropagation());
+		verLabel.addEventListener('touchstart', in_e => in_e.stopPropagation());
+	}).catch(in_err => {
+	    console.error(in_err);
+		verLabel.innerHTML = 'version : unknown';
+	});
+	startDialog(dialog);
+}
+
+function uiRights() {
+	const dialog = document.createElement('dl');
+	Object.assign(dialog.style, {
+		width : '30%',
+		height : 'auto',
+		color : 'white',
+		background : 'black',
+		borderRadius : '1em',
+		padding : '1.5em'
+	});
+	([
+		'<dt>Rights</dt>',
+		'<dd>This software is based on MIT License.</dd>',
+		'<dd>The code can be freely modified and reused.</dd>',
+		'<dd>For full license details, please refer to :</dd>',
+		'<dd>https://opensource.org/licenses/MIT</dd>',
+		'<dt>Donations</dt>',
+		'<dd>While the use of images generated by this software is completely free, donations are welcome and greatly appreciated.</dd>',
+		'<dd>If you would like to support the development of this software, please consider making a donation using the QR code below (TBD).</dd>'
+	]).forEach(in_fragment => {
+		dialog.innerHTML += in_fragment;
+	});
+	startDialog(dialog);
+}
+
+async function prevLevel(in_sound = true) {
+	if (in_sound) {
+		SE_BEEP.play();
+	}
+	await updateLevel(gCyclicLevels.decrementedValue());
+}
+
+async function nextLevel(in_sound = true) {
+	if (in_sound) {
+		SE_BEEP.play();
+	}
+	await updateLevel(gCyclicLevels.incrementedValue());
+}
+
+(in_settings => {
+	let container = document.createElement('div');
+	Object.assign(container.style, {
+		position : 'absolute',
+		left : '5%',
+		top : '5%'
+	});
+	document.body.appendChild(container);
+	in_settings.forEach(in_setting => {
+		let button = document.createElement('button');
+		if (in_setting.id) {
+			button.id = in_setting.id;
+		}
+		if (in_setting.text) {
+			button.innerText = in_setting.text;
+		}
+		button.addEventListener('click', in_setting.func);
+		Object.assign(button.style, {
+			margin : '1.5px 1.5px 1.5px 1.5px',
+			borderRadius : '3px',
+			border : '1px solid gray',
+			cursor : 'pointer'
+		});
+		container.appendChild(button);
+	});
+})([
+	{
+		id : ID_PREV_LEVEL,
+		text : '(Prev)',
+		func : prevLevel
+	},
+	{
+		id : ID_NEXT_LEVEL,
+		text : '(Next)',
+		func : nextLevel
+	},
+	{
+		text : 'overview',
+		func : uiOverview
+	},
+	{
+		text : 'help',
+		func : uiHelp
+	},
+	{
+		text : 'rights',
+		func : uiRights
+	},
+	{
+		text : 'corridor',
+		func : () => location.href = 'https://pj-corridor.net/'
+	}
+]);
+
+function drawCosmicView(in_canvas, in_stars, in_nebulae_patterns, in_color = 0x000064) {
+	const ctx = in_canvas.getContext('2d');
+	const w = in_canvas.width;
+	const h = in_canvas.height;
+	ctx.fillStyle = 'black';
+	ctx.fillRect(0, 0, w, h);
+	for (let i = 0; i < in_nebulae_patterns; i++) {
+		const x = Math.random() * w;
+		const y = Math.random() * h;
+		const r = Math.random() * 100 + 50;
+		const gradient = ctx.createRadialGradient(x, y, 0, x, y, r);
+		gradient.addColorStop(0, COLOR.sRGBA(in_color, 127));
+		gradient.addColorStop(1, COLOR.sRGBA(in_color, 0));
+		ctx.beginPath();
+		ctx.arc(x, y, r, 0, Math.PI * 2, false);
+		ctx.fillStyle = gradient;
+		ctx.fill();
+	}
+	for (let i = 0; i < in_stars; i++) {
+		const x = Math.random() * w;
+		const y = Math.random() * h;
+		const r = Math.random() * 1;
+		ctx.beginPath();
+		ctx.arc(x, y, r, 0, Math.PI * 2, false);
+		ctx.fillStyle = 'white';
+		ctx.fill();
+	}
+}
+
+/*
+	event handlers
+*/
+
+function drawBackground(in_canvas) {
+	Object.assign(in_canvas.style, {
+		position : 'absolute',
+		left : 0,
+		top : 0,
+		zIndex : -1
+	});
+	drawCosmicView(in_canvas, 400, 50);
+}
+
+const gBackgroundCanvas = document.createElement('CANVAS');
+
+function setupBody(in_document) {
+	if (!in_document.body) {
+		in_document.documentElement.appendChild(in_document.createElement('BODY'));
+	}
+	Object.assign(in_document.body.style, {
+		margin : '0',
+		overflow : 'hidden'
+	});
+}
+
+function createChildWindow(in_document) {
+	return new Promise(in_callback => {
+		setupBody(in_document);
+		const iframe = in_document.createElement('iframe');
+		in_document.body.appendChild(iframe);
+		Object.assign(iframe.style, {
+			width: '100%',
+			height: '100%',
+			border: 'none'
+		});
+		/*
+			*** NOTE ***
+			although Chrome can use iframe.contentDocument right after createElement,
+			Firefox can not use it ant needs to use asynchronous process.
+			by the way, if you use not timer but load event,
+			your code will not work for Chrome.
+		*/
+		setTimeout(() => {
+			setupBody(iframe.contentDocument);
+			(in_callback)(iframe.contentWindow);
+		}, 0);
+	});
+}
+
+document.addEventListener('DOMContentLoaded', (async () => {
+	/*
+		*** NOTE ***
+		without iframe (outer window),
+		geometry in event will be wrong because of google ads
+	*/
+	const outer = await createChildWindow(document);
+	let resizeWorld = in_ev => {
+		gWorld.resize(outer.innerWidth, outer.innerHeight);
+		gBackgroundCanvas.width = outer.innerWidth;
+		gBackgroundCanvas.height = outer.innerHeight;
+		drawBackground(gBackgroundCanvas);
+	};
+	outer.addEventListener('resize', debouncing(resizeWorld, 300));
+	outer.dispatchEvent(new Event('resize'));
+	outer.document.body.appendChild(gWorld.canvas);
+	outer.document.body.appendChild(gBackgroundCanvas);
+	gWorld.start();
+}));
+
+const knock = nonReentrantAsync(async (in_options = {}) => {
+	const options = {
+		duration : 100,
+		amplitude : 1.1,
+		repeat : 1
+	};
+	Object.keys(options).forEach(in_prop => {
+		if (in_options.hasOwnProperty(in_prop)) {
+			options[in_prop] = in_options[in_prop];
+		}
+	});
+	while (options['repeat']-- > 0) {
+		await gWorld.motionKnock(options['duration'], options['amplitude']);
+	}
+});
+
+function effectError() {
+	SE_ERROR.play();
+	knock();
+}
+
+function effectBombed() {
+	SE_BOMBED.play();
+	knock({duration : 50, repeat : 8});
+}
+
+const notifyDelta = (() => {
+	const RC = gColonyClass.uiSetDeltaPositionRC;
+	return in_ndc => {
+		const intersects = gWorld.intersectPositive(in_ndc);
+		if (intersects.length === 0) {
+			return;
+		}
+		const movable = {
+			fixedCol : gMinesweeper.rotatableFixedCol(),
+			fixedRow : gMinesweeper.rotatableFixedRow()
+		};
+		const result = gColony.uiNotifyDeltaPosition(intersects[0].object, intersects[0].point, ndcToAbs(in_ndc), movable);
+		if (result === RC.UNMOVABLE) {
+			effectError();
+		}
+	}
+})();
+
+const focusHere = (() => {
+	let focused = null;
+	return in_ndc => {
+		let current = null
+		let color = -1;
+		if (in_ndc != null) {
+			let intersects = gWorld.intersectPositive(in_ndc);
+			if (intersects.length > 0) {
+				current = intersects[0].object;
+				color = getShellColor(current);
+			}
+		}
+		if ((color === CLOSED) || (color === HIGHLIGHT)) {
+			if (current === focused) {
+				return;
+			}
+			setShellColor(current, HIGHLIGHT);
+			if (focused) {
+				setShellColor(focused, CLOSED);
+			}
+			focused = current;
+		} else {
+			if (focused) {
+				setShellColor(focused, CLOSED);
+			}
+			focused = null;
+		}
+	}
+})();
+
+function resetFocus() {
+	focusHere(null);
+}
+
+async function rotateDone(in_changed) {
+	resetFocus();
+	const {row, col} = gColony.pieceToLocation(in_changed.piece);
+	let rc;
+	switch (in_changed.type) {
+	case 'fixed-col-rotate' :
+		rc = gMinesweeper.fixedColRotate(col, in_changed.delta);
+		break;
+	case 'fixed-row-rotate' :
+		rc = gMinesweeper.fixedRowRotate(row, in_changed.delta);
+		break;
+	default :
+		throw new Error('unsupported type : ' + in_changed.type);
+	}
+	if (rc === cMinesweeper.RC.SUCCESS) {
+		await dynamicUpdate(gMinesweeper.getRiskTable(), true);
+		gScore.addScore('rotation', 1);
+	}
+}
+
+function rotateTexture() {
+	return;
+	const {y, z} = gWorld.getCameraPos();
+	const normal = VEC3(0, y, z).normalize();
+	if (normal.lengthSq() < 1e-6) {
+		return;
+	}
+	const axisX = VEC3(1, 0, 0);
+	const tangent = VEC3(0, z, -y).normalize();
+	const cameraUp = gWorld.getCameraUp();
+	const x = cameraUp.dot(axisX);
+	const t = cameraUp.dot(tangent);
+	if (x * x + t * t < 1e-6) {
+		return;
+	}
+	let angle = Math.atan2(x, t);
+	switch (gCyclicLevels.currValue().options.format) {
+	case 'square' :
+		angle += Math.PI / 4;
+		break;
+	case 'hexPointyTopped' :
+		angle += Math.PI / 2;
+		break;
+	default :
+		break;
+	}
+	materialFactory.forEach(in_material => {
+		if (in_material.userData.rotatableTexture) {
+			const map = in_material.map;
+			map.rotation = angle;
+			map.needsUpdate = true;
+		}
+	});
+}
+
+gWorld.addUpdatedHook(rotateTexture);
+
+function dynamicUpdate(in_table, in_sound_effect) {
+	const changedArr = gColony.changedPieces(codeToColorTable(in_table));
+	changedArr.forEach(in_changed => {
+		in_changed.initRotationX = in_changed.piece.rotation.x;
+	});
+	let updated = false;
+	return new Promise(in_resolved => {
+		let ease;
+		const hook = () => {
+			const angle = ease.currentEasingOut();
+			if (angle === Math.PI * 2) {
+				gWorld.removeAnimationHook(hook);
+				changedArr.forEach(in_changed => {
+					in_changed.piece.rotation.x = in_changed.initRotationX;
+				});
+				(in_resolved)();
+			} else {
+				if ((angle > Math.PI) && (!updated)) {
+					if (in_sound_effect) {
+						SE_MOVED.play();
+					}
+					changedArr.forEach(in_changed => {
+						setShellColor(in_changed.piece, in_changed.next);
+					});
+					(rotateTexture)();
+					updated = true;
+				}
+				changedArr.forEach(in_changed => {
+					in_changed.piece.rotation.x = in_changed.initRotationX + angle;
+				});
+			}
+		};
+		if (changedArr.length > 0) {
+			ease = new cEase(0, Math.PI * 2, 500);
+			gWorld.addAnimationHook(hook);
+		} else {
+			(in_resolved)();
+		}
+	});
+}
+
+const speak = makeSpeaker({});
+
+async function chooseHere(in_ev) {
+	const ndc = ndcFromEvent(in_ev);
+	let intersects = gWorld.intersectPositive(ndc);
+	if (intersects.length === 0) {
+		return;
+	}
+	resetFocus();
+	const curr = intersects[0].object;
+	const {row, col} = gColony.pieceToLocation(curr);
+	const {rc, ratio, hasSafe} = gMinesweeper.open(row, col);
+	if (rc === cMinesweeper.RC.CANNOT) {
+		effectError();
+		return;
+	}
+	if (rc === cMinesweeper.RC.EXPLODED) {
+		effectBombed();
+		await dynamicUpdate(gMinesweeper.getOverTable(), false);
+		gScore.stop();
+		return;
+	}
+	if (rc === cMinesweeper.RC.COMPLETED) {
+		gScore.stop();
+		await dynamicUpdate(gMinesweeper.getRiskTable(), true);
+		complete();
+		return;
+	}
+	await dynamicUpdate(gMinesweeper.getRiskTable(), true);
+	if ((ratio > 0) && hasSafe) {
+		gScore.addScore('reckless', Math.round(ratio * 100));
+		speak('reckless !');
+	}
+}
+
+(() => {
+	const closure = {
+		x : -1,
+		y : -1,
+		poloidal : null,
+		once : false,
+		focusable : true
+	};
+	const start = in_ev => {
+		if (!closure.once) {
+			/*
+				*** NOTE ***
+				Safari may restrict sound without user interaction.
+				because of this, the sound does not work without this code.
+			*/
+			SE_DUMMY.play();
+			closure.once = true;
+		}
+		const ndc = ndcFromEvent(in_ev);
+		const intersects = gWorld.intersectPositive(ndc);
+		if (intersects.length === 0) {
+			return;
+		}
+		resetFocus();
+		closure.x = in_ev.clientX;
+		closure.y = in_ev.clientY;
+		const drag = intersects[0].object;
+		if (getShellColor(drag) === CLOSED) {
+			// tactical rotation
+			gColony.uiSetInitPosition(intersects[0].point, ndcToAbs(ndc));
+		} else {
+			// all rotation = poloidal rotation
+			const st = gColony.currPiecesCache.structure;
+			const {row, col} = gColony.pieceToLocation(drag);
+			const origin = gColony.localToWorld(st.locationToPosition(row, col));
+			const tangent = st.poloidalTangent(row, col).transformDirection(gColony.matrixWorld);
+			closure.poloidal = {
+				projectedDir : gWorld.projectedDir(origin, tangent).normalize(),
+				startPos : ndcToAbs(ndc),
+				currAngle : 0
+			};
+		}
+	};
+	const move = thresholding(in_ev => {
+		closure.x = -1;
+		closure.y = -1;
+		if (closure.poloidal) {
+			const st = gColony.currPiecesCache.structure;
+			const delta = ndcToAbs(ndcFromEvent(in_ev)).sub(closure.poloidal.startPos);
+			const sensitivity = 2.0;
+			const angle = delta.dot(closure.poloidal.projectedDir) * sensitivity;
+			const deltaAngle = angle - closure.poloidal.currAngle;
+			poloidalRotateTorus(st, gColony, deltaAngle);
+			closure.poloidal.currAngle = angle;
+			return;
+		}
+		const ndc = ndcFromEvent(in_ev);
+		if (gColony.uiIsMoving()) {
+			if (gColony.uiUpdatePosition(ndcToAbs(ndc))) {
+				SE_MOVED.play();
+			}
+		} else {
+			if (gColony.uiIsDragging()) {
+				notifyDelta(ndc);
+			} else {
+				if (!in_ev[isEmulated] && closure.focusable) {
+					focusHere(ndc);
+				}
+			}
+		}
+	});
+	const stop = in_ev => {
+		if (closure.poloidal) {
+			closure.poloidal = null;
+			return;
+		}
+		const releaseProgress = gColony.uiRelease(in_changed => {
+			gWorld.removeAnimationHook(releaseProgress);
+			if (in_changed) {
+				(async () => {
+					await rotateDone(in_changed);
+					closure.focusable = true;
+				})();
+			} else {
+				closure.focusable = true;
+			}
+		});
+		if (releaseProgress) {
+			closure.focusable = false;
+			gWorld.addAnimationHook(releaseProgress);
+		} else {
+			const delta = 3;
+			if (Math.abs(closure.x - in_ev.clientX) > delta) {
+				return;
+			}
+			if (Math.abs(closure.y - in_ev.clientY) > delta) {
+				return;
+			}
+			closure.focusable = false;
+			(async () => {
+				await chooseHere(in_ev);
+				closure.focusable = true;
+			})();
+		}
+	};
+	let handlers = {
+		'mousedown' : start,
+		'mousemove' : move,
+		'mouseleave' : stop,
+		'mouseout' : stop,
+		'mouseup' : stop
+	};
+	for (let [eventName, handler] of Object.entries(handlers)) {
+		gWorld.canvas.addEventListener(eventName, in_ev => {
+			if (uiIsOperatable()) {
+				(handler)(in_ev);
+			}
+		});
+	}
+})();
+
+</script>
+</body>
+</html>

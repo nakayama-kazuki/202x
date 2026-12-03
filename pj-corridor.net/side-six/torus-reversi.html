@@ -1859,7 +1859,7 @@ async function chooseHere(in_ev) {
 		resetFocus();
 		closure.x = in_ev.clientX;
 		closure.y = in_ev.clientY;
-		const drag = intersects[0].object
+		const drag = intersects[0].object;
 		if (getShellColor(drag) === PC_COLOR) {
 			// tactical rotation
 			gColony.uiSetInitPosition(intersects[0].point, ndcToAbs(ndc));
