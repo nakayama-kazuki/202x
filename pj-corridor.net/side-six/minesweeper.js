@@ -1,108 +1,4 @@
-export const DIRSTYLE = Object.freeze({
-	square : {
-		offsetDir : null,
-		onehand : {
-			even : [
-				[-1, -1],
-				[-1,  0],
-				[-1, +1],
-				[ 0, -1],
-				[ 0, +1],
-				[+1, -1],
-				[+1,  0],
-				[+1, +1]
-			],
-			odd : [
-				[-1, -1],
-				[-1,  0],
-				[-1, +1],
-				[ 0, -1],
-				[ 0, +1],
-				[+1, -1],
-				[+1,  0],
-				[+1, +1]
-			]
-		},
-		pair : new Map([
-			[  0, [1, 6]],
-			[ 45, [2, 5]],
-			[ 90, [3, 4]],
-			[135, [0, 7]]
-		])
-	},
-	hexPointyTopped : {
-		offsetDir : 'row',
-		onehand : {
-			/*
-				@@
-				@+@
-				@@
-			*/
-			even : [
-				[-1, -1],
-				[-1,  0],
-				[ 0, +1],
-				[+1,  0],
-				[+1, -1],
-				[ 0, -1]
-			],
-			/*
-				 @@
-				@+@
-				 @@
-			*/
-			odd : [
-				[-1,  0],
-				[-1, +1],
-				[ 0, +1],
-				[+1, +1],
-				[+1,  0],
-				[ 0, -1]
-			]
-		},
-		pair : new Map([
-			[ 30, [1, 4]],
-			[ 90, [2, 5]],
-			[150, [0, 3]]
-		])
-	},
-	hexFlatTopped : {
-		offsetDir : 'col',
-		onehand : {
-			/*
-				@@@
-				@+@
-				 @
-			*/
-			even : [
-				[-1, -1],
-				[-1,  0],
-				[-1, +1],
-				[ 0, +1],
-				[+1,  0],
-				[ 0, -1]
-			],
-			/*
-				 @
-				@+@
-				@@@
-			*/
-			odd : [
-				[ 0, -1],
-				[-1,  0],
-				[ 0, +1],
-				[+1, +1],
-				[+1,  0],
-				[+1, -1]
-			]
-		},
-		pair : new Map([
-			[  0, [1, 4]],
-			[ 60, [2, 5]],
-			[120, [0, 3]]
-		])
-	}
-});
+import {cGridRule} from './grid-rule.js';
 
 class cMinesweeperModel {
 	static #rotateArray(in_array, in_shiftCnt, in_shiftRight = true) {
@@ -115,22 +11,10 @@ class cMinesweeperModel {
 		return in_array.slice(shiftCnt).concat(in_array.slice(0, shiftCnt));
 	}
 	#itemArr = [];
-	#conf = null;
-	#getDirections(in_row, in_col) {
-		const dirStyle = this.#conf.dirStyle;
-		if (dirStyle.offsetDir) {
-			const pos = {
-				row : in_row,
-				col : in_col
-			};
-			if (pos[dirStyle.offsetDir] % 2 == 1) {
-				return dirStyle.onehand.odd;
-			}
-		}
-		return dirStyle.onehand.even;
-	}
+	#rule = null;
+	#bomb = null;
 	get #gameIsOver() {
-		return this.#itemArr.filter(in_item => in_item.opened && in_item.isBomb).length > 0;
+		return this.#itemArr.some(in_item => in_item.opened && in_item.isBomb);
 	}
 	constructor(in_sizeRow, in_sizeCol, in_bomb, in_options = {}) {
 		const options = {
@@ -146,34 +30,8 @@ class cMinesweeperModel {
 				options[in_prop] = in_options[in_prop];
 			}
 		});
-		const size = {
-			row : in_sizeRow,
-			col : in_sizeCol
-		};
-		const dirStyle = DIRSTYLE[options.format];
-		const dir = dirStyle.offsetDir;
-		if (dir && !options.edge[dir] && (size[dir] % 2 === 1)) {
-			throw new Error('invalid ' + dir + 's (' + size[dir] + ') for ' + dir + '-loop of ' + options.format);
-		}
-		this.#conf = {
-			row : {
-				size : size.row,
-				edge : options.edge.row
-			},
-			col : {
-				size : size.col,
-				edge : options.edge.col
-			},
-			bomb : {
-				count : in_bomb,
-				mapped : false
-			},
-			dirStyle : dirStyle,
-			rotatable : {
-				fixedCol : !options.edge.row && dirStyle.pair.has(0),
-				fixedRow : !options.edge.col && dirStyle.pair.has(90)
-			}
-		};
+		this.#rule = new cGridRule(options.format, {row : in_sizeRow, col : in_sizeCol}, options.edge);
+		this.#bomb = {count : in_bomb, mapped : false};
 		this.#initItemArr();
 		if (options.dmz > 0) {
 			// DMZ means an already opened area which hides the hint (number of bombs) around it
@@ -185,7 +43,7 @@ class cMinesweeperModel {
 		}
 	}
 	#initItemArr() {
-		const len = this.#conf.row.size * this.#conf.col.size;
+		const len = this.#rule.size.row * this.#rule.size.col;
 		for (let ix = 0; ix < len; ix++) {
 			this.#itemArr[ix] = {
 				opened : false,
@@ -203,12 +61,12 @@ class cMinesweeperModel {
 	}
 	#indexToPos(in_ix) {
 		return {
-			row : Math.floor(in_ix / this.#conf.col.size),
-			col : in_ix % this.#conf.col.size
+			row : Math.floor(in_ix / this.#rule.size.col),
+			col : in_ix % this.#rule.size.col
 		};
 	}
 	#posToIndex(in_row, in_col) {
-		return in_row * this.#conf.col.size + in_col;
+		return in_row * this.#rule.size.col + in_col;
 	}
 	#setItemByIndex(in_ix, in_item) {
 		this.#itemArr[in_ix] = in_item;
@@ -227,29 +85,10 @@ class cMinesweeperModel {
 		return this.aroundPositions(pos.row, pos.col).map(([in_r, in_c]) => this.#posToIndex(in_r, in_c));
 	}
 	aroundPositions(in_row, in_col) {
-		const directions = this.#getDirections(in_row, in_col);
 		const aroundPos = [];
-		const sizeRow = this.#conf.row.size;
-		const sizeCol = this.#conf.col.size;
-		directions.forEach(([in_dr, in_dc]) => {
-			let row = in_row + in_dr;
-			let col = in_col + in_dc;
-			if ((row < 0) || (sizeRow -1 < row)) {
-				if (this.#conf.row.edge) {
-					return;
-				} else {
-					row = (sizeRow + row) % sizeRow;
-				}
-			}
-			if ((col < 0) || (sizeCol -1 < col)) {
-				if (this.#conf.col.edge) {
-					return;
-				} else {
-					col = (sizeCol + col) % sizeCol;
-				}
-			}
+		for (const {row, col} of this.#rule.neighbor(in_row, in_col).values()) {
 			aroundPos.push([row, col]);
-		});
+		}
 		return aroundPos;
 	}
 	#rotateItems(in_indexes, in_rightShiftCnt) {
@@ -258,11 +97,11 @@ class cMinesweeperModel {
 		rotatedItems.forEach((in_item, in_order) => this.#setItemByIndex(in_indexes[in_order], in_item));
 	}
 	#rotateSameRowItems(in_fixedRow, in_deltaCol) {
-		if (!this.#conf.rotatable.fixedRow) {
+		if (!this.#rule.rotatableFixedRow()) { 
 			return false;
 		}
 		const indexes = [];
-		for (let col = 0; col < this.#conf.col.size; col++) {
+		for (let col = 0; col < this.#rule.size.col; col++) {
 			indexes.push(this.#posToIndex(in_fixedRow, col));
 		}
 		this.#rotateItems(indexes, in_deltaCol);
@@ -270,11 +109,11 @@ class cMinesweeperModel {
 		return true;
 	}
 	#rotateSameColItems(in_fixedCol, in_deltaRow) {
-		if (!this.#conf.rotatable.fixedCol) {
+		if (!this.#rule.rotatableFixedCol()) { 
 			return false;
 		}
 		const indexes = [];
-		for (let row = 0; row < this.#conf.row.size; row++) {
+		for (let row = 0; row < this.#rule.size.row; row++) {
 			indexes.push(this.#posToIndex(row, in_fixedCol));
 		}
 		this.#rotateItems(indexes, in_deltaRow);
@@ -283,7 +122,7 @@ class cMinesweeperModel {
 	}
 	#delayedResetBombs() {
 		const closedArr = this.#itemArr.filter(in_item => !in_item.opened);
-		for (let ix = 0; ix < this.#conf.bomb.count; ix++) {
+		for (let ix = 0; ix < this.#bomb.count; ix++) {
 			closedArr[ix].isBomb = true;
 		}
 		closedArr.sort(() => Math.random() - 0.5);
@@ -338,33 +177,49 @@ class cMinesweeperModel {
 		if (rc !== cMinesweeperModel.RC.SUCCESS) {
 			return rc;
 		}
-		if (!this.#conf.bomb.mapped) {
+		if (!this.#bomb.mapped) {
 			this.#delayedResetBombs();
-			this.#conf.bomb.mapped = true;
+			this.#bomb.mapped = true;
 		}
 		this.#cascadeOpenIndex(ix);
 		const openedCount = this.#itemArr.reduce((in_acc, in_cur) => in_acc + (in_cur.opened ? 1 : 0), 0);
-		if (this.#itemArr.length === (openedCount + this.#conf.bomb.count)) {
+		if (this.#itemArr.length === (openedCount + this.#bomb.count)) {
 			return cMinesweeperModel.RC.COMPLETED;
 		} else {
 			return rc;
 		}
 	}
-	rotate(in_fixedCol, in_deltaRow)  {
+	#rotate(in_fixedCol = -1, in_fixedRow = -1, in_delta) {
 		if (this.#gameIsOver) {
 			return cMinesweeperModel.RC.CANNOT;
 		}
-		if (this.#rotateSameColItems(in_fixedCol, in_deltaRow)) {
+		let rotated;
+		if (in_fixedCol >= 0) {
+			rotated = this.#rotateSameColItems(in_fixedCol, in_delta);
+		} else {
+			if (in_fixedRow >= 0) {
+				rotated = this.#rotateSameRowItems(in_fixedRow, in_delta);
+			} else {
+				rotated = false;
+			}
+		}
+		if (rotated) {
 			return cMinesweeperModel.RC.SUCCESS;
 		} else {
 			return cMinesweeperModel.RC.CANNOT;
 		}
 	}
+	fixedColRotate(in_fixedCol, in_delta) {
+		return this.#rotate(in_fixedCol, -1, in_delta);
+	}
+	fixedRowRotate(in_fixedRow, in_delta) {
+		return this.#rotate(-1, in_fixedRow, in_delta);
+	}
 	rotatableFixedCol() {
-		return this.#conf.rotatable.fixedCol;
+		return this.#rule.rotatableFixedCol();
 	}
 	rotatableFixedRow() {
-		return this.#conf.rotatable.fixedRow;
+		return this.#rule.rotatableFixedRow();
 	}
 	static BOMBED = Symbol();
 	static CLOSED = Symbol();
@@ -417,8 +272,8 @@ class cMinesweeperModel {
 		const cellSize = 20;
 		const cellMargin = 5;
 		const gray = in_value => 'rgb(' + in_value + ',' + in_value + ',' + in_value + ')';
-		for (let row = 0; row < this.#conf.row.size; row++) {
-			for (let col = 0; col < this.#conf.col.size; col++) {
+		for (let row = 0; row < this.#rule.size.row; row++) {
+			for (let col = 0; col < this.#rule.size.col; col++) {
 				const item = this.#getItemByPos(row, col);
 				let bgcolor, text;
 				if (item.opened) {
@@ -460,8 +315,7 @@ class cMinesweeperModel {
 				}
 				let l = rightMargin + (cellSize + cellMargin) * col;
 				let t = rightMargin + (cellSize + cellMargin) * row;
-				const dirStyle = this.#conf.dirStyle;
-				const dir = dirStyle.offsetDir;
+				const dir = this.#rule.shift;
 				if (dir) {
 					const pos = {row, col};
 					if (pos[dir] % 2 === 1) {

@@ -1172,7 +1172,7 @@ function resetFocus() {
 async function rotateDone(in_changed) {
 	resetFocus();
 	const {col} = gColony.pieceToLocation(in_changed.piece);
-	const rc = gMinesweeper.rotate(col, in_changed.delta);
+	const rc = gMinesweeper.fixedColRotate(col, in_changed.delta);
 	if (rc === cMinesweeper.RC.SUCCESS) {
 		await dynamicUpdate(gMinesweeper.getRiskTable(), true);
 		gScore.addScore('rotation', 1);
@@ -1194,8 +1194,15 @@ function rotateTexture() {
 		return;
 	}
 	let angle = Math.atan2(x, t);
-	if (gCyclicLevels.currValue().options.format === 'square') {
+	switch (gCyclicLevels.currValue().options.format) {
+	case 'square' :
 		angle += Math.PI / 4;
+		break;
+	case 'hexPointyTopped' :
+		angle += Math.PI / 2;
+		break;
+	default :
+		break;
 	}
 	materialFactory.forEach(in_material => {
 		if (in_material.userData.rotatableTexture) {
