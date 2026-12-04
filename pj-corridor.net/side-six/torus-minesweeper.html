@@ -272,7 +272,9 @@ const digit100x100TextureFactory = factoryBuilder(in_digit => {
 	ctx.textBaseline = 'middle';
 	ctx.font = 'bold ' + Math.floor(Math.min(w, h) * 0.8) + 'px cursive';
 	const offsetY = h * 0.1;
-	ctx.fillText(in_digit, w / 2, h / 2 + offsetY);
+	ctx.translate(w / 2, h / 2);
+	ctx.rotate(Math.PI);
+	ctx.fillText(in_digit, 0, offsetY);
 	return gTextureCanvas.texture;
 });
 
@@ -1263,7 +1265,7 @@ function rotateTexture() {
 	materialFactory.forEach(in_material => {
 		if (in_material.userData.rotatableTexture) {
 			const map = in_material.map;
-			map.rotation = angle;
+			map.rotation = angle + Math.PI;
 			map.needsUpdate = true;
 		}
 	});
