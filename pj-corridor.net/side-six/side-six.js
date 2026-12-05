@@ -561,21 +561,19 @@ export function updateChamferedGeometry(in_geometry, in_tWidth, in_bWidth, in_he
 		|
 		+- cCylinderColony
 		|	|
-		|	+- cCylinderColonyBoard (+ cBoardBehavior)
-		|	|
 		|	+- cCylinderColonyPuzzle (+ cPuzzleBehavior)
 		|
 		+- cTorusColony
-			|
-			+- cTorusColonyBoard (+ cBoardBehavior)
 			|
 			+- cTorusColonyPuzzle (+ cPuzzleBehavior)
 */
 
 class cColony extends THREE.Object3D {
 	static #error = 0.01;
-	constructor() {
+	constructor(in_pieceToColor) {
 		super();
+		// takes an object and returns its corresponding color.
+		this.pieceToColor = in_pieceToColor ?? (in_piece => 0x000000);
 		const requiredArr = [
 			'move',
 			'moveTypeToCtx',
@@ -605,6 +603,36 @@ class cColony extends THREE.Object3D {
 		} else {
 			throw new Error('no cacheKey');
 		}
+	}
+	getColorTable() {
+		const table = [];
+		const st = this.currPiecesCache.structure;
+		for (let row = 0; row < st.rows; row++) {
+			table[row] = [];
+			for (let col = 0; col < st.cols; col++) {
+				const piece = this.locationToPiece(row, col);
+				table[row].push(this.pieceToColor(piece));
+			}
+		}
+		return table;
+	}
+	changedPieces(in_table) {
+		const changedArr = [];
+		for (let row = 0; row < in_table.length; row++) {
+			for (let col = 0; col < in_table[row].length; col++) {
+				const piece = this.locationToPiece(row, col);
+				const currColor = this.pieceToColor(piece);
+				const nextColor = in_table[row][col];
+				if (currColor !== nextColor) {
+					changedArr.push({
+						piece : piece,
+						curr : currColor,
+						next : nextColor
+					});
+				}
+			}
+		}
+		return changedArr;
 	}
 	removePieces() {
 		const pieces = this.children.slice();
@@ -962,7 +990,7 @@ class cColony extends THREE.Object3D {
 	}
 }
 
-class cCylinderColony extends cColony {
+export class cCylinderColony extends cColony {
 	/*
 		fixedCol : movement within a logical col, rotation around the X-axis
 		fixedRow : movement within a logical row, translation along the X-axis, if possible
@@ -1269,7 +1297,7 @@ class cCylinderColony extends cColony {
 	}
 }
 
-class cTorusColony extends cColony {
+export class cTorusColony extends cColony {
 	/*
 		fixedCol : movement within a logical col, poloidal rotation around the tube centerline
 		fixedRow : movement within a logical row, rotation around the Y-axis
@@ -1791,51 +1819,10 @@ class cTorusColony extends cColony {
 	}
 }
 
-class cBoardBehavior {
-	#colony;
-	#pieceToColor;
-	constructor(in_colony, in_pieceToColor) {
-		this.#colony = in_colony;
-		this.#pieceToColor = in_pieceToColor;
-	}
-	getColorTable() {
-		const table = [];
-		const st = this.#colony.currPiecesCache.structure;
-		for (let row = 0; row < st.rows; row++) {
-			table[row] = [];
-			for (let col = 0; col < st.cols; col++) {
-				const piece = this.#colony.locationToPiece(row, col);
-				table[row].push(this.#pieceToColor(piece));
-			}
-		}
-		return table;
-	}
-	changedPieces(in_table) {
-		const changedArr = [];
-		for (let row = 0; row < in_table.length; row++) {
-			for (let col = 0; col < in_table[row].length; col++) {
-				const piece = this.#colony.locationToPiece(row, col);
-				const currColor = this.#pieceToColor(piece);
-				const nextColor = in_table[row][col];
-				if (currColor !== nextColor) {
-					changedArr.push({
-						piece : piece,
-						curr : currColor,
-						next : nextColor
-					});
-				}
-			}
-		}
-		return changedArr;
-	}
-}
-
 class cPuzzleBehavior {
 	#colony;
-	#pieceToColor;
-	constructor(in_colony, in_pieceToColor) {
+	constructor(in_colony) {
 		this.#colony = in_colony;
-		this.#pieceToColor = in_pieceToColor;
 	}
 	isComplete() {
 		const evaluators = [
@@ -1850,7 +1837,7 @@ class cPuzzleBehavior {
 				let firstColor;
 				// for all pieces
 				return this.#colony.children.every(in_child => {
-					const currentColor = this.#pieceToColor(in_child);
+					const currentColor = this.#colony.pieceToColor(in_child);
 					if (in_e === in_evaluator(in_child)) { 
 						if (typeof firstColor === 'undefined') {
 							firstColor = currentColor;
@@ -1914,8 +1901,8 @@ class cPuzzleBehavior {
 	}
 }
 
-function delegate(in_self, in_class, in_pieceToColor) {
-	const delegateObject = new in_class(in_self, in_pieceToColor);
+function delegate(in_self, in_class) {
+	const delegateObject = new in_class(in_self);
 	const propArr = Object.getOwnPropertyNames(in_class.prototype);
 	const delegateArr = propArr.filter(in_name => {
 		if (in_name === 'constructor') {
@@ -1932,21 +1919,10 @@ function delegate(in_self, in_class, in_pieceToColor) {
 	});
 }
 
-export class cCylinderColonyBoard extends cCylinderColony {
-	constructor(in_pieceToColor) {
-		super();
-		delegate(this, cBoardBehavior, in_pieceToColor);
-	}
-	slidableDistance(in_piece, in_sign) {
-		// can not slide in cCylinderColonyBoard
-		return 0;
-	}
-}
-
 export class cCylinderColonyPuzzle extends cCylinderColony {
 	constructor(in_pieceToColor) {
-		super();
-		delegate(this, cPuzzleBehavior, in_pieceToColor);
+		super(in_pieceToColor);
+		delegate(this, cPuzzleBehavior);
 	}
 	setupPieces(in_pieces, in_structure) {
 		super.setupPieces(in_pieces, in_structure);
@@ -1957,17 +1933,10 @@ export class cCylinderColonyPuzzle extends cCylinderColony {
 	}
 }
 
-export class cTorusColonyBoard extends cTorusColony {
-	constructor(in_pieceToColor) {
-		super();
-		delegate(this, cBoardBehavior, in_pieceToColor);
-	}
-}
-
 export class cTorusColonyPuzzle extends cTorusColony {
 	constructor(in_pieceToColor) {
-		super();
-		delegate(this, cPuzzleBehavior, in_pieceToColor);
+		super(in_pieceToColor);
+		delegate(this, cPuzzleBehavior);
 	}
 	setupPieces(in_pieces, in_structure) {
 		super.setupPieces(in_pieces, in_structure);

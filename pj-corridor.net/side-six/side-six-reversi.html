@@ -89,9 +89,9 @@ import {
 	angleSharedHexPointyToppedFactory,
 	angleSharedSquareFactory,
 	updateChamferedGeometry,
-	cCylinderColonyBoard,
+	cCylinderColony,
+	cTorusColony,
 	cCylinderColonyPuzzle,
-	cTorusColonyBoard,
 	cTorusColonyPuzzle,
 	hexCornerMargin,
 } from 'side6';
@@ -943,7 +943,7 @@ const gCyclicLevels = ((in_diameter) => {
 		+-- gWorld : used for animation
 */
 
-const gColonyClass = cCylinderColonyBoard;
+const gColonyClass = cCylinderColony;
 const gColony = new gColonyClass(getShellColor);
 
 const WORLD_RADIUS = COLONY_SIZE * 10;
