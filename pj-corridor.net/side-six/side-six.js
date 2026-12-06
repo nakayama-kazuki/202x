@@ -605,15 +605,15 @@ class cColony extends THREE.Object3D {
 		}
 	}
 	getColorTable() {
-		const table = [];
 		const st = this.currPiecesCache.structure;
+		const table = [];
 		for (let row = 0; row < st.rows; row++) {
-			table[row] = [];
-			for (let col = 0; col < st.cols; col++) {
-				const piece = this.locationToPiece(row, col);
-				table[row].push(this.pieceToColor(piece));
-			}
+			table[row] = new Array(st.cols).fill(null);
 		}
+		this.children.forEach(in_piece => {
+			const {row, col} = this.pieceToLocation(in_piece);
+			table[row][col] = this.pieceToColor(in_piece);
+		});
 		return table;
 	}
 	changedPieces(in_table) {
@@ -1819,45 +1819,64 @@ export class cTorusColony extends cColony {
 	}
 }
 
+import {cGridRule} from './grid-rule.js';
+
 class cPuzzleBehavior {
 	#colony;
 	constructor(in_colony) {
 		this.#colony = in_colony;
 	}
 	isComplete() {
-		const evaluators = [
-			in_piece => this.#colony.pieceToLocation(in_piece).row,
-			in_piece => this.#colony.pieceToLocation(in_piece).col
-		];
-		const results = [];
-		evaluators.forEach(in_evaluator => {
-			const arr = [...new Set(this.#colony.children.map(in_evaluator))].sort((a, b) => a - b);
-			// for all variations
-			results.push(arr.every(in_e => {
-				let firstColor;
-				// for all pieces
-				return this.#colony.children.every(in_child => {
-					const currentColor = this.#colony.pieceToColor(in_child);
-					if (in_e === in_evaluator(in_child)) { 
-						if (typeof firstColor === 'undefined') {
-							firstColor = currentColor;
-						} else {
-							if (firstColor === currentColor) {
-								return true;
-							} else {
-								return false;
-							}
-						}
+		const table = this.#colony.getColorTable();
+		const rule = this.#colony.currPiecesCache.rule;
+		const isSameColor = in_arr => {
+			const colorSet = new Set(in_arr);
+			colorSet.delete(null);
+			return colorSet.size <= 1;
+		};
+		const isCompleteByAngle = in_angle => {
+			const checkedSet = new Set();
+			for (let row = 0; row < rule.size.row; row++) {
+				for (let col = 0; col < rule.size.col; col++) {
+					const key = row * rule.size.col + col;
+					if (checkedSet.has(key)) {
+						continue;
 					}
-					return true;
-				});
-			}));
-		});
-		return results.some(in_result => in_result);
+					const {indexes} = rule.line(row, col, in_angle);
+					const colorArr = [];
+					indexes.forEach(in_pos => {
+						checkedSet.add(in_pos.row * rule.size.col + in_pos.col);
+						colorArr.push(table[in_pos.row][in_pos.col]);
+					});
+					if (!isSameColor(colorArr)) {
+						return false;
+					}
+				}
+			}
+			return true;
+		};
+		const angleArr = rule.angleArr.length === 8 ? [0, 90] : rule.angleArr.filter(in_angle => in_angle < 180);
+		return angleArr.some(isCompleteByAngle);
 	}
 	initialize() {
 		const cache = this.#colony.currPiecesCache;
 		if (!cache.initialized) {
+			const formatMap = new Map([
+				[cBaseStructure.halfShift.NONE, 'square'],
+				[cBaseStructure.halfShift.FIXED_COL, 'hexFlatTopped'],
+				[cBaseStructure.halfShift.FIXED_ROW, 'hexPointyTopped']
+			]);
+			cache.rule = new cGridRule(
+				formatMap.get(cache.structure.halfShift),
+				{
+					row : cache.structure.rows,
+					col : cache.structure.cols
+				},
+				{
+					row : false,
+					col : (cache.structure instanceof cCylinderStructure)
+				}
+			);
 			cache.completeCallback = null;
 			cache.operationCount = 0;
 			cache.shuffled = false;
