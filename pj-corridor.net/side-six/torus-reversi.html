@@ -1290,17 +1290,16 @@ function poloidalRotateTorus(in_structure, in_colony, in_deltaAngle) {
 	in_structure.crossSectionRotation += in_deltaAngle;
 }
 
-function initialPoloidalRotation() {
+function poloidalRotateAnimation(in_angle, in_delay) {
 	const st = gColony.currPiecesCache.structure;
-	const lastAngle = Math.PI / 4 * -1;
-	const ease = new cEase(0, lastAngle, 1000);
+	const ease = new cEase(0, in_angle, in_delay);
 	let prevAngle = 0;
 	const resume = gController.enableHandler;
 	const progress = () => {
 		const currAngle = ease.currentEasingOut();
 		poloidalRotateTorus(st, gColony, currAngle - prevAngle);
 		prevAngle = currAngle;
-		if (currAngle === lastAngle) {
+		if (currAngle === in_angle) {
 			gWorld.removeAnimationHook(progress);
 			gController.enableHandler = resume;
 		}
@@ -1310,7 +1309,7 @@ function initialPoloidalRotation() {
 }
 
 function initialRotation() {
-	initialPoloidalRotation();
+	poloidalRotateAnimation(Math.PI / 4 * -1, 500);
 }
 
 function menu() {
@@ -1350,8 +1349,26 @@ function updateChart() {
 	gChart.update(colorNames);
 }
 
-function initializeByLevel() {
+(in_level => {
+	if (typeof in_level === 'number') {
+		gCyclicLevels.setCurrentIndex(in_level);
+	}
+})(getParam('level'));
+
+const ID_PREV_LEVEL = randomString();
+const ID_NEXT_LEVEL = randomString();
+
+async function updateLevel() {
 	const curr = gCyclicLevels.currValue();
+	const color = 0x000000;
+	await gWorld.motionFog(color, 0, 100);
+	gColony.setupPieces(curr.pieces, curr.structure);
+	await gWorld.motionFog(color, 100, 0);
+	const prev = gCyclicLevels.prevValue();
+	const next = gCyclicLevels.nextValue();
+	document.getElementById(ID_PREV_LEVEL).innerText = prev.name;
+	document.getElementById(ID_NEXT_LEVEL).innerText = next.name;
+	resetFocus();
 	const edge = {
 		row : !(curr.loop.row),
 		col : !(curr.loop.col)
@@ -1396,29 +1413,7 @@ function initializeByLevel() {
 	}
 }
 
-(in_level => {
-	if (typeof in_level === 'number') {
-		gCyclicLevels.setCurrentIndex(in_level);
-	}
-})(getParam('level'));
-
-const ID_PREV_LEVEL = randomString();
-const ID_NEXT_LEVEL = randomString();
-
-async function updateLevel(in_curr) {
-	const color = 0x000000;
-	await gWorld.motionFog(color, 0, 100);
-	gColony.setupPieces(in_curr.pieces, in_curr.structure);
-	await gWorld.motionFog(color, 100, 0);
-	const prev = gCyclicLevels.prevValue();
-	const next = gCyclicLevels.nextValue();
-	document.getElementById(ID_PREV_LEVEL).innerText = prev.name;
-	document.getElementById(ID_NEXT_LEVEL).innerText = next.name;
-	resetFocus();
-	initializeByLevel();
-}
-
-updateLevel(gCyclicLevels.currValue());
+updateLevel();
 
 /*
 	*** NOTE ***
@@ -1536,14 +1531,16 @@ async function prevLevel(in_sound = true) {
 	if (in_sound) {
 		SE_BEEP.play();
 	}
-	await updateLevel(gCyclicLevels.decrementedValue());
+	gCyclicLevels.decrementedValue();
+	await updateLevel();
 }
 
 async function nextLevel(in_sound = true) {
 	if (in_sound) {
 		SE_BEEP.play();
 	}
-	await updateLevel(gCyclicLevels.incrementedValue());
+	gCyclicLevels.incrementedValue();
+	await updateLevel();
 }
 
 class cOcupiedChart extends cChart {

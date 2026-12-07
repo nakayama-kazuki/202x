@@ -300,6 +300,8 @@ function updateTorusPiece(in_structure, in_piece, in_deltaAngle, in_row, in_col)
 	in_piece.quaternion.copy(in_structure.locationToQuaternion(in_row, in_col));
 }
 
+let gTypeParamIsInvalid = false;
+
 const gMeshLevelMap = ((in_diameter) => {
 	const map = new cCyclicMap();
 	const topologyMap = new Map([
@@ -327,6 +329,7 @@ const gMeshLevelMap = ((in_diameter) => {
 	const levelArr = (in_type => {
 		const puzzle = PUZZLE_DB.find(in_puzzle => in_puzzle.type === in_type);
 		if (!puzzle) {
+			gTypeParamIsInvalid = true; 
 			return PUZZLE_DB[0].levels;
 		} else {
 			return puzzle.levels;
@@ -502,7 +505,85 @@ function complete() {
 	}, duration);
 }
 
-function initializeByLevel() {
+const gRotateIcon = (() => {
+	const elem = document.createElement('IMG');
+	const svg =
+		'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +
+		'<circle cx="32" cy="32" r="32" fill="#CCCCCC" />' +
+		'<path d="M14.68 22 A20 20 0 1 0 32 12" fill="none" stroke="#444444" stroke-width="4" stroke-linecap="round" />' +
+		'<polygon points="22,14 37,7 37,21" fill="#444444" />' +
+		'</svg>';
+	elem.src = 'data:image/svg+xml,' + encodeURIComponent(svg);
+	Object.assign(elem.style, {
+		position : 'absolute',
+		right : '5%',
+		bottom : '5%',
+		width : '60px',
+		height : 'auto',
+		cursor : 'pointer',
+		zIndex : 2 ** 31 - 1
+	});
+	elem.addEventListener('click', () => {
+		knock();
+		poloidalRotateAnimation(Math.PI / 4 * -1, 500);
+	});
+	document.body.appendChild(elem);
+	return elem;
+})();
+
+function poloidalRotateTorus(in_structure, in_colony, in_deltaAngle) {
+	const pieceArr = [];
+	for (let row = 0; row < in_structure.rows; row++) {
+		for (let col = 0; col < in_structure.cols; col++) {
+			const piece = in_colony.locationToPiece(row, col);
+			pieceArr.push({piece, row, col});
+		}
+	}
+	for (const {piece, row, col} of pieceArr) {
+		// defer updateTorusPiece() to prevent retrieving an already moved piece.
+		updateTorusPiece(in_structure, piece, in_deltaAngle, row, col);
+	}
+	in_structure.crossSectionRotation += in_deltaAngle;
+}
+
+function poloidalRotateAnimation(in_angle, in_delay) {
+	const st = gColony.currPiecesCache.structure;
+	const ease = new cEase(0, in_angle, in_delay);
+	let prevAngle = 0;
+	const progress = () => {
+		const currAngle = ease.currentEasingOut();
+		poloidalRotateTorus(st, gColony, currAngle - prevAngle);
+		prevAngle = currAngle;
+		if (currAngle === in_angle) {
+			gWorld.removeAnimationHook(progress);
+			gColony.uiEnable();
+		}
+	};
+	gColony.uiDisable();
+	gWorld.addAnimationHook(progress);
+}
+
+function initialRotation() {
+    poloidalRotateAnimation(Math.PI / 4 * -1, 500);
+}
+
+function menu() {
+	const dialog = document.createElement('div');
+	Object.assign(dialog.style, {
+		width : 'auto',
+		height : 'auto',
+		background : 'white',
+		borderRadius : '1em',
+		padding : '1em'
+	});
+	dialog.innerHTML += "<div>information :</div>\n<br />\n";
+	let no = 1;
+	PUZZLE_DB.forEach(in_puzzle => {
+		const url = location.pathname + "?type=" + in_puzzle.type;
+		dialog.innerHTML += "<div>" + (no++) + ". <a href='" + url + "'>" + in_puzzle.type + "</a></div>\n";
+		dialog.innerHTML += "<div style='margin-left:1em;'>" + in_puzzle.desc + "</div>\n";
+	});
+	startDialog(dialog, () => initialRotation());
 }
 
 (in_level => {
@@ -517,16 +598,21 @@ const ID_PREV_LEVEL = randomString();
 const ID_NEXT_LEVEL = randomString();
 
 async function updateLevel() {
+	const current = gMeshLevelMap.currItemByOrder();
 	const color = 0x000000;
 	await gWorld.motionFog(color, 0, 100);
-	const current = gMeshLevelMap.currItemByOrder();
 	gColony.setupPieces(current.v.pieces, current.v.structure);
 	await gWorld.motionFog(color, 100, 0);
 	const prev = gMeshLevelMap.prevItemByOrder();
 	const next = gMeshLevelMap.nextItemByOrder();
 	document.getElementById(ID_PREV_LEVEL).innerText = prev.k;
 	document.getElementById(ID_NEXT_LEVEL).innerText = next.k;
-	initializeByLevel();
+	if (gTypeParamIsInvalid) {
+		menu();
+		gTypeParamIsInvalid = false;
+	} else {
+		initialRotation();
+	}
 }
 
 updateLevel();

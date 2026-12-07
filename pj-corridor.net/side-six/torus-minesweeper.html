@@ -105,6 +105,7 @@ const RED = 0xFF0000;
 
 const DARKYELLOW = 0x999937;
 
+const BLUE0 = 0x2222CC;
 const BLUE1 = 0x3333CC;
 const BLUE2 = 0x4444CC;
 const BLUE3 = 0x5555CC;
@@ -127,6 +128,7 @@ const OPENED4 = BLUE4;
 const OPENED5 = BLUE3;
 const OPENED6 = BLUE2;
 const OPENED7 = BLUE1;
+const OPENED8 = BLUE0;
 
 class cBiMap extends Map {
 	getValue(in_key) {
@@ -162,7 +164,8 @@ const gColorTable = new cBiMap([
 	[OPENED4, 4],
 	[OPENED5, 5],
 	[OPENED6, 6],
-	[OPENED7, 7]
+	[OPENED7, 7],
+	[OPENED8, 8]
 ]);
 
 function codeToColorValue(in_code) {
@@ -812,16 +815,15 @@ function poloidalRotateTorus(in_structure, in_colony, in_deltaAngle) {
 	in_structure.crossSectionRotation += in_deltaAngle;
 }
 
-function initialPoloidalRotation() {
+function poloidalRotateAnimation(in_angle, in_delay) {
 	const st = gColony.currPiecesCache.structure;
-	const lastAngle = Math.PI / 4 * -1;
-	const ease = new cEase(0, lastAngle, 1000);
+	const ease = new cEase(0, in_angle, in_delay);
 	let prevAngle = 0;
 	const progress = () => {
 		const currAngle = ease.currentEasingOut();
 		poloidalRotateTorus(st, gColony, currAngle - prevAngle);
 		prevAngle = currAngle;
-		if (currAngle === lastAngle) {
+		if (currAngle === in_angle) {
 			gWorld.removeAnimationHook(progress);
 			gInitialRotating = false;
 		}
@@ -831,7 +833,7 @@ function initialPoloidalRotation() {
 }
 
 function initialRotation() {
-	initialPoloidalRotation();
+	poloidalRotateAnimation(Math.PI / 4 * -1, 500);
 }
 
 (in_level => {
@@ -843,23 +845,24 @@ function initialRotation() {
 const ID_PREV_LEVEL = randomString();
 const ID_NEXT_LEVEL = randomString();
 
-async function updateLevel(in_curr) {
+async function updateLevel() {
+	const curr = gCyclicLevels.currValue();
 	const black = 0x000000;
 	await gWorld.motionFog(black, 0, 100);
-	gColony.setupPieces(in_curr.pieces, in_curr.structure);
+	gColony.setupPieces(curr.pieces, curr.structure);
 	await gWorld.motionFog(black, 100, 0);
 	const prev = gCyclicLevels.prevValue();
 	const next = gCyclicLevels.nextValue();
 	document.getElementById(ID_PREV_LEVEL).innerText = prev.name;
 	document.getElementById(ID_NEXT_LEVEL).innerText = next.name;
 	resetFocus();
-	gMinesweeper = new cMinesweeper(in_curr.rows, in_curr.cols, in_curr.bomb, in_curr.options);
-	dynamicUpdate(gMinesweeper.getRiskTable(), false);
+	gMinesweeper = new cMinesweeper(curr.rows, curr.cols, curr.bomb, curr.options);
+	await dynamicUpdate(gMinesweeper.getRiskTable(), false);
 	gScore.start();
-	initialPoloidalRotation(); 
+	initialRotation();
 }
 
-updateLevel(gCyclicLevels.currValue());
+updateLevel();
 
 /*
 	*** NOTE ***
@@ -975,14 +978,16 @@ async function prevLevel(in_sound = true) {
 	if (in_sound) {
 		SE_BEEP.play();
 	}
-	await updateLevel(gCyclicLevels.decrementedValue());
+	gCyclicLevels.decrementedValue();
+	await updateLevel();
 }
 
 async function nextLevel(in_sound = true) {
 	if (in_sound) {
 		SE_BEEP.play();
 	}
-	await updateLevel(gCyclicLevels.incrementedValue());
+	gCyclicLevels.incrementedValue();
+	await updateLevel();
 }
 
 (in_settings => {

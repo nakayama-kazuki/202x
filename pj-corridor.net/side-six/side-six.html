@@ -268,6 +268,8 @@ const PUZZLE_DB = [
 	}
 ];
 
+let gTypeParamIsInvalid = false;
+
 const gMeshLevelMap = ((in_diameter) => {
 	const map = new cCyclicMap();
 	const topologyMap = new Map([
@@ -290,6 +292,7 @@ const gMeshLevelMap = ((in_diameter) => {
 	const levelArr = (in_type => {
 		const puzzle = PUZZLE_DB.find(in_puzzle => in_puzzle.type === in_type);
 		if (!puzzle) {
+			gTypeParamIsInvalid = true; 
 			return PUZZLE_DB[0].levels;
 		} else {
 			return puzzle.levels;
@@ -462,7 +465,27 @@ function complete() {
 	}, duration);
 }
 
-function initializeByLevel() {
+function initialRotation() {
+	// do nothing
+}
+
+function menu() {
+	const dialog = document.createElement('div');
+	Object.assign(dialog.style, {
+		width : 'auto',
+		height : 'auto',
+		background : 'white',
+		borderRadius : '1em',
+		padding : '1em'
+	});
+	dialog.innerHTML += "<div>information :</div>\n<br />\n";
+	let no = 1;
+	PUZZLE_DB.forEach(in_puzzle => {
+		const url = location.pathname + "?type=" + in_puzzle.type;
+		dialog.innerHTML += "<div>" + (no++) + ". <a href='" + url + "'>" + in_puzzle.type + "</a></div>\n";
+		dialog.innerHTML += "<div style='margin-left:1em;'>" + in_puzzle.desc + "</div>\n";
+	});
+	startDialog(dialog, () => initialRotation());
 }
 
 (in_level => {
@@ -477,16 +500,21 @@ const ID_PREV_LEVEL = randomString();
 const ID_NEXT_LEVEL = randomString();
 
 async function updateLevel() {
+	const current = gMeshLevelMap.currItemByOrder();
 	const color = 0x000000;
 	await gWorld.motionFog(color, 0, 100);
-	const current = gMeshLevelMap.currItemByOrder();
 	gColony.setupPieces(current.v.pieces, current.v.structure);
 	await gWorld.motionFog(color, 100, 0);
 	const prev = gMeshLevelMap.prevItemByOrder();
 	const next = gMeshLevelMap.nextItemByOrder();
 	document.getElementById(ID_PREV_LEVEL).innerText = prev.k;
 	document.getElementById(ID_NEXT_LEVEL).innerText = next.k;
-	initializeByLevel();
+	if (gTypeParamIsInvalid) {
+		menu();
+		gTypeParamIsInvalid = false;
+	} else {
+		initialRotation();
+	}
 }
 
 updateLevel();
