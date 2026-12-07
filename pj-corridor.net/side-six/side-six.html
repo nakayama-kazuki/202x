@@ -171,82 +171,162 @@ const BGCOLOR = GRAY1;
 const DMZCOLOR = GRAY2;
 const EMPTYCOLOR = GRAY3;
 
-const ORANGE = 0xFFAA00;
-const RED = 0xFF0000;
-const WHITE = 0xFFFFFF;
-const YELLOW = 0xFFFF00;
-const BLUE = 0x3333FF;
-const GREEN = 0x118811;
-const LIGHTBLUE = 0x5588FF;
-const LIGHTGREEN = 0x55CC55;
+const ORANGE = 0xFFAA00, O = ORANGE;
+const RED = 0xFF0000, R = RED;
+const WHITE = 0xFFFFFF, W = WHITE;
+const YELLOW = 0xFFFF00, Y = YELLOW;
+const BLUE = 0x3333FF, B = BLUE;
+const GREEN = 0x118811, G = GREEN;
+const SKYBLUE = 0x5588FF, S = SKYBLUE;
+const LIME = 0x55CC55, L = LIME;
 
 const edgeMaterial = new THREE.MeshLambertMaterial({color : BGCOLOR});
 
 const COLONY_SIZE = 400;
 const LABEL_LV = 'lv.';
 
+const N = null;
+
+const PUZZLE_DB = [
+	{
+		type : 'square',
+		desc : 'puzzle using square',
+		levels : [
+			{
+				format : 'square',
+				table : [
+					[O,O],
+					[R,R],
+					[W,W],
+					[Y,Y],
+					[B,B],
+					[G,N]
+				]
+			},
+			{
+				format : 'square',
+				table : [
+					[O,O,O],
+					[R,R,R],
+					[W,W,W],
+					[Y,Y,Y],
+					[B,B,B],
+					[G,G,N]
+				]
+			},
+			{
+				format : 'square',
+				table : [
+					[O,O,O],
+					[R,R,R],
+					[W,W,W],
+					[Y,Y,Y],
+					[B,B,B],
+					[G,G,G],
+					[S,S,N]
+				]
+			},
+			{
+				format : 'square',
+				table : [
+					[O,O,O,O],
+					[R,R,R,R],
+					[W,W,W,W],
+					[Y,Y,Y,Y],
+					[B,B,B,B],
+					[G,G,G,G],
+					[S,S,S,N]
+				]
+			},
+			{
+				format : 'square',
+				table : [
+					[O,O,O,O],
+					[R,R,R,R],
+					[W,W,W,W],
+					[Y,Y,Y,Y],
+					[B,B,B,B],
+					[G,G,G,G],
+					[S,S,S,S],
+					[L,L,L,N]
+				]
+			},
+			{
+				format : 'square',
+				table : [
+					[O,O,O,O,O],
+					[R,R,R,R,R],
+					[W,W,W,W,W],
+					[Y,Y,Y,Y,Y],
+					[B,B,B,B,B],
+					[G,G,G,G,G],
+					[S,S,S,S,S],
+					[L,L,L,L,N]
+				]
+			}
+		]
+	}
+];
+
 const gMeshLevelMap = ((in_diameter) => {
 	const map = new cCyclicMap();
-	const colors = [
-		ORANGE,
-		RED,
-		WHITE,
-		YELLOW,
-		BLUE,
-		GREEN,
-		LIGHTBLUE,
-		LIGHTGREEN
-	];
-	const shellInfo = [
-		{
-			rowsForCircle : 6,
-			colsForLength : 2
-		},
-		{
-			rowsForCircle : 6,
-			colsForLength : 3
-		},
-		{
-			rowsForCircle : 7,
-			colsForLength : 3
-		},
-		{
-			rowsForCircle : 7,
-			colsForLength : 4
-		},
-		{
-			rowsForCircle : 8,
-			colsForLength : 4
-		},
-		{
-			rowsForCircle : 8,
-			colsForLength : 5
+	const topologyMap = new Map([
+		['hexFlatTopped', {
+			factory : allSharedHexFlatToppedFactory,
+			rowRatio : 1,
+			halfShift : cCylinderStructure.halfShift.FIXED_COL
+		}],
+		['hexPointyTopped', {
+			factory : allSharedHexPointyToppedFactory,
+			rowRatio : Math.sqrt(3) / 2,
+			halfShift : cCylinderStructure.halfShift.FIXED_ROW
+		}],
+		['square', {
+			factory : allSharedSquareFactory,
+			rowRatio : 1,
+			halfShift : cCylinderStructure.halfShift.NONE
+		}]
+	]);
+	const levelArr = (in_type => {
+		const puzzle = PUZZLE_DB.find(in_puzzle => in_puzzle.type === in_type);
+		if (!puzzle) {
+			return PUZZLE_DB[0].levels;
+		} else {
+			return puzzle.levels;
 		}
-	];
-	shellInfo.forEach(in_shell => {
+	})(getParam('type'));
+	levelArr.forEach((in_level, in_ix) => {
+		const topology = topologyMap.get(in_level.format);
+		const rows = in_level.table.length;
+		const cols = Math.max(...in_level.table.map(in_row => in_row.length));
 		const radius = in_diameter / 2;
 		const circumf = in_diameter * Math.PI;
-		const unitSize = circumf / in_shell.rowsForCircle;
+		const unitSize = circumf / rows / topology.rowRatio;
 		const unitThick = unitSize * 0.3;
 		// reference point for position calculation
-		const o_x = unitSize * (in_shell.colsForLength - 1) / 2 * -1;
+		const o_x = unitSize * (cols - 1) / 2 * -1;
 		const o_y = (in_diameter / 2 - unitThick) * 1.2;
 		const o_z = 0;
 		const st = new cCylinderStructure(
-			in_shell.rowsForCircle,
-			in_shell.colsForLength,
+			rows,
+			cols,
 			VEC3(o_x, o_y, o_z),
-			unitSize
+			unitSize,
+			topology.halfShift
 		);
 		const radian = 6;
 		const outerLen = unitSize - radian * 2;
 		const innerRatio = (radius - unitThick) / radius;
 		const thickness = unitThick - radian * 2;
-		const geometry = allSharedSquareFactory.create(outerLen, innerRatio, thickness);
+		const geometry = topology.factory.create(outerLen, innerRatio, thickness);
 		const pieces = [];
 		for (let col = 0; col < st.cols; col++) {
 			for (let row = 0; row < st.rows; row++) {
-				const materials = shellMaterials(unitSize, colors[row], BGCOLOR);
+				const color = in_level.table[row][col];
+				if (color === null) {
+					continue;
+				}
+				const materials = shellMaterials(unitSize, color, BGCOLOR);
 				materials.push(edgeMaterial);
 				const piece = new THREE.Mesh(geometry, materials);
 				piece.position.copy(st.locationToPosition(row, col));
@@ -254,10 +334,12 @@ const gMeshLevelMap = ((in_diameter) => {
 				pieces.push(piece);
 			}
 		}
-		// the last piece is removed to allow sliding
-		pieces.pop();
-		const stage = LABEL_LV + st.rows + 'x' + st.cols;
-		map.set(stage, {structure : st, pieces : pieces});
+		const stage = LABEL_LV + (in_ix + 1);
+		map.set(stage, {
+			format : in_level.format,
+			structure : st,
+			pieces : pieces
+		});
 	});
 	return map;
 })(COLONY_SIZE);
@@ -270,7 +352,8 @@ const gMeshLevelMap = ((in_diameter) => {
 			+-- gColony.children <--- gMeshLevelMap
 */
 
-const gColony = new cCylinderColonyPuzzle(getShellColor);
+const gColonyClass = cCylinderColonyPuzzle;
+const gColony = new gColonyClass(getShellColor);
 
 const WORLD_RADIUS = COLONY_SIZE * 10;
 const WORLD_INIT_ZOOM = WORLD_RADIUS / 2;
