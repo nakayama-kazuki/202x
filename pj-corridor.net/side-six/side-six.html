@@ -782,7 +782,7 @@ const knock = nonReentrantAsync(async () => {
 });
 
 const notifyDelta = (() => {
-	const RC = cCylinderColonyPuzzle.uiSetDeltaPositionRC;
+	const RC = gColonyClass.uiSetDeltaPositionRC;
 	return in_ndc => {
 		const intersects = gWorld.intersectPositive(in_ndc);
 		if (intersects.length === 0) {

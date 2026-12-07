@@ -69,6 +69,7 @@ export class cGridRule {
 	#rule;
 	#edge;
 	#rotatable = new Map();
+	#canonicalCache = [];
 	constructor(in_format, in_size, in_edge = {row : true, col : true}) {
 		if (Object.hasOwn(cGridRule.#ruleDB , in_format)) {
 			this.#rule = cGridRule.#ruleDB[in_format];
@@ -101,6 +102,52 @@ export class cGridRule {
 			}
 			this.#rotatable.set(angle, loop && compatible);
 		}
+		this.#canonicalCache.length = 0;
+	}
+	#buildCanonicalCache() {
+		const shift = this.#rule.shift;
+		const rCount = this.#edge.row ? 1 : this.size.row;
+		const cCount = this.#edge.col ? 1 : this.size.col;
+		const rDelta = (shift === 'row' && this.#edge.col) ? 2 : 1;
+		const cDelta = (shift === 'col' && this.#edge.row) ? 2 : 1;
+		for (let dr = 0; dr < rCount; dr += rDelta) {
+			for (let dc = 0; dc < cCount; dc += cDelta) {
+				const table = [];
+				for (let row = 0; row < this.size.row; row++) {
+					table[row] = [];
+					for (let col = 0; col < this.size.col; col++) {
+						let r = row + dr;
+						let c = col + dc;
+						switch (shift) {
+						case 'col' :
+							r += (col % 2) * (dc % 2);
+							break;
+						case 'row' :
+							c += (row % 2) * (dr % 2);
+							break;
+						}
+						table[row][col] = {
+							row : r % this.size.row,
+							col : c % this.size.col
+						};
+					}
+				}
+				this.#canonicalCache.push(table);
+			}
+		}
+	}
+	canonicalTable(in_table) {
+		if (this.#canonicalCache.length === 0) {
+			this.#buildCanonicalCache();
+		}
+		if (in_table.length !== this.size.row || in_table[0].length !== this.size.col) {
+			throw new Error('invalid table size');
+		}
+		return this.#canonicalCache.map(in_cached => {
+			return in_cached.map(in_row => {
+				return in_row.map(({row, col}) => in_table[row][col]);
+			});
+		});
 	}
 	isCyclicSize() {
 		return (this.size.col % this.size.row === 0) || (this.size.row % this.size.col === 0);

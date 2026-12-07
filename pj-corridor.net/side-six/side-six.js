@@ -1822,41 +1822,23 @@ export class cTorusColony extends cColony {
 import {cGridRule} from './grid-rule.js';
 
 class cPuzzleBehavior {
+	static #fnv1a32(in_text) {
+		let h = 0x811c9dc5;
+		for (let i = 0; i < in_text.length; i++) {
+			h ^= in_text.charCodeAt(i);
+			h = Math.imul(h, 0x01000193);
+		}
+		return (h >>> 0).toString(16);
+	}
 	#colony;
 	constructor(in_colony) {
 		this.#colony = in_colony;
 	}
 	isComplete() {
 		const table = this.#colony.getColorTable();
-		const rule = this.#colony.currPiecesCache.rule;
-		const isSameColor = in_arr => {
-			const colorSet = new Set(in_arr);
-			colorSet.delete(null);
-			return colorSet.size <= 1;
-		};
-		const isCompleteByAngle = in_angle => {
-			const checkedSet = new Set();
-			for (let row = 0; row < rule.size.row; row++) {
-				for (let col = 0; col < rule.size.col; col++) {
-					const key = row * rule.size.col + col;
-					if (checkedSet.has(key)) {
-						continue;
-					}
-					const {indexes} = rule.line(row, col, in_angle);
-					const colorArr = [];
-					indexes.forEach(in_pos => {
-						checkedSet.add(in_pos.row * rule.size.col + in_pos.col);
-						colorArr.push(table[in_pos.row][in_pos.col]);
-					});
-					if (!isSameColor(colorArr)) {
-						return false;
-					}
-				}
-			}
-			return true;
-		};
-		const angleArr = rule.angleArr.length === 8 ? [0, 90] : rule.angleArr.filter(in_angle => in_angle < 180);
-		return angleArr.some(isCompleteByAngle);
+		const cache = this.#colony.currPiecesCache;
+		const digest = cPuzzleBehavior.#fnv1a32(JSON.stringify(table));
+		return cache.canonicalSet.has(digest);
 	}
 	initialize() {
 		const cache = this.#colony.currPiecesCache;
@@ -1876,6 +1858,10 @@ class cPuzzleBehavior {
 					row : false,
 					col : (cache.structure instanceof cCylinderStructure)
 				}
+			);
+			const table = this.#colony.getColorTable();
+			cache.canonicalSet = new Set(
+				cache.rule.canonicalTable(table).map(in_table => cPuzzleBehavior.#fnv1a32(JSON.stringify(in_table)))
 			);
 			cache.completeCallback = null;
 			cache.operationCount = 0;
