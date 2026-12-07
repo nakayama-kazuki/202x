@@ -1,0 +1,955 @@
+<html>
+<head>
+<!-- MIT License Copyright (c) 2024 pj-corridor.net -->
+<meta name='viewport' content='width=device-width, user-scalable=no, initial-scale=1, maximum-scale=1' />
+<meta charset='utf-8' />
+<script async src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7863584801355594' crossorigin='anonymous'></script>
+<script type='importmap'>
+{
+	"imports" : {
+		"three" : "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.min.js",
+		"utils" : "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/utils/BufferGeometryUtils.js",
+		"basic" : "./basic-functions.js",
+		"side6" : "./side-six.js",
+		"sound" : "./sound-effect.js"
+	}
+}
+</script>
+</head>
+<body>
+<script type='module'>
+
+import * as THREE from 'three';
+import * as UTILS from 'utils';
+import {
+	getResource,
+	postResource,
+	getParam,
+	DEBUG,
+	COLOR,
+	randomString,
+	snapToNotch,
+	snapToPI,
+	snapTo05PI,
+	createPeriodicSin,
+	createPeriodicCos,
+	pseudoMessageDigest1,
+	pseudoMessageDigest2,
+	beep,
+	isEmulated,
+	throttling,
+	thresholding,
+	debouncing,
+	nonReentrantAsync,
+	autoTransition,
+	makeSpeaker,
+	startDialog,
+	factoryBuilder,
+	arrRand,
+	arrTrim,
+	cEase,
+	cApproximateMap,
+	cApproximateSet,
+	cCyclicMap,
+	cCyclicValues,
+	forEachCombination,
+	cChart,
+	clipArea,
+	clipClearArea,
+	fillRoundRect,
+	XYZ,
+	VEC3,
+	DIRECTION,
+	ndcFromEvent,
+	ndcToAbs,
+	getWorldVec3,
+	getWorldUp,
+	instanceInAncestor,
+	lookAtWithoutRotation,
+	safeMergeGeometry,
+	makeTrapezoidGeometryParts,
+	trapezoidGeometryUtil,
+	roundBoxGeometry,
+	roundRegularBoxGeometry,
+	roundTrapezoidGeometry,
+	capsuleConfigure,
+	customCapsuleGeometry,
+	cSphericalWorld
+} from 'basic';
+import {
+	cCylinderStructure,
+	cTorusStructure,
+	CHAMFERED_SURFACE_IX,
+	allSharedHexFlatToppedFactory,
+	allSharedHexPointyToppedFactory,
+	allSharedSquareFactory,
+	angleSharedHexFlatToppedFactory,
+	angleSharedHexPointyToppedFactory,
+	angleSharedSquareFactory,
+	updateChamferedGeometry,
+	cCylinderColony,
+	cTorusColony,
+	cCylinderColonyPuzzle,
+	cTorusColonyPuzzle,
+	hexCornerMargin,
+} from 'side6';
+import * as SOUND from 'sound';
+
+const textureFactory = factoryBuilder((in_w, in_h) => {
+	const gradation = 4
+	// gradation (from black to white)
+	let maxDepth = 255;
+	let styles = [];
+	for (let i = 0; i < gradation; i++) {
+		let depth = Math.ceil(maxDepth / gradation * (i + 1));
+		styles[i] = 'rgb(' + depth + ',' + depth + ',' + depth + ')';
+	}
+	// draw and convert using toDataUR
+	let canvas = document.createElement('CANVAS');
+	canvas.width = in_w;
+	canvas.height = in_h;
+	const ctx = canvas.getContext('2d');
+	let radius = gradation + 2;
+	/*
+		Rect           RoundRect      RoundRect
+
+		##########     ##########     ##########
+		##########     ##******##     ##******##
+		##########     #********#     #**++++**#
+		##########     #********#     #*++++++*#
+		########## --> #********# --> #*++++++*# --> ...
+		##########     #********#     #*++++++*#
+		##########     #********#     #**++++**#
+		##########     ##******##     ##******##
+		##########     ##########     ##########
+	*/
+	for (let i = 0; i < gradation; i++) {
+		ctx.fillStyle = styles[i];
+		if (i > 0) {
+			ctx[fillRoundRect](i, i, in_w - i * 2, in_h - i * 2, radius - i);
+		} else {
+			ctx.fillRect(i, i, in_w - i * 2, in_h - i * 2);
+		}
+	}
+	return (new THREE.TextureLoader()).load(canvas.toDataURL());
+});
+
+const surfaceFactory = factoryBuilder((in_color, in_size = -1) => {
+	const material = new THREE.MeshLambertMaterial();
+	material.color = new THREE.Color(in_color);
+	if (in_size > 0) {
+		material.map = textureFactory.create(in_size, in_size);
+	}
+	return material;
+});
+
+function shellMaterials(in_size, in_color_main, in_color_back) {
+	const materials = [];
+	for (let i = 0; i < Object.keys(DIRECTION).length; i++) {
+		if (i === CHAMFERED_SURFACE_IX) {
+			materials.push(surfaceFactory.create(in_color_main, in_size));
+		} else {
+			materials.push(surfaceFactory.create(in_color_back));
+		}
+	}
+	return materials;
+}
+
+function getShellColor(in_object) {
+	return in_object.material[CHAMFERED_SURFACE_IX].color.getHex();
+}
+
+function setShellColor(in_object, in_color) {
+	in_object.material[CHAMFERED_SURFACE_IX] = surfaceFactory.create(in_color, in_object.geometry.userData.size);
+}
+
+const GRAY1 = 0x222222;
+const GRAY2 = 0x444444;
+const GRAY3 = 0x666666;
+
+const BGCOLOR = GRAY1;
+const DMZCOLOR = GRAY2;
+const EMPTYCOLOR = GRAY3;
+
+const ORANGE = 0xFFAA00, O = ORANGE;
+const RED = 0xFF0000, R = RED;
+const WHITE = 0xFFFFFF, W = WHITE;
+const YELLOW = 0xFFFF00, Y = YELLOW;
+const BLUE = 0x3333FF, B = BLUE;
+const GREEN = 0x118811, G = GREEN;
+const SKYBLUE = 0x5588FF, S = SKYBLUE;
+const LIME = 0x55CC55, L = LIME;
+
+const edgeMaterial = new THREE.MeshLambertMaterial({color : BGCOLOR});
+
+const COLONY_SIZE = 400;
+const LABEL_LV = 'lv.';
+
+const PUZZLE_DB = [
+	{
+		type : 'Ukraine',
+		desc : 'puzzle using square',
+		levels : [
+			{
+				format : 'square',
+				table : [
+					[B,B,B,B,B,Y,Y,Y,Y,Y],
+					[B,B,B,B,B,Y,Y,Y,Y,Y],
+					[B,B,B,B,B,Y,Y,Y,Y,Y],
+					[B,B,B,B,B,Y,Y,Y,Y,Y],
+					[B,B,B,B,B,Y,Y,Y,Y,Y]
+				]
+			},
+			{
+				format : 'square',
+				table : [
+					[B,B,B,B,B,B,Y,Y,Y,Y,Y,Y],
+					[B,B,B,B,B,B,Y,Y,Y,Y,Y,Y],
+					[B,B,B,B,B,B,Y,Y,Y,Y,Y,Y],
+					[B,B,B,B,B,B,Y,Y,Y,Y,Y,Y],
+					[B,B,B,B,B,B,Y,Y,Y,Y,Y,Y],
+					[B,B,B,B,B,B,Y,Y,Y,Y,Y,Y]
+				]
+			},
+			{
+				format : 'square',
+				table : [
+					[B,B,B,B,B,B,B,Y,Y,Y,Y,Y,Y,Y],
+					[B,B,B,B,B,B,B,Y,Y,Y,Y,Y,Y,Y],
+					[B,B,B,B,B,B,B,Y,Y,Y,Y,Y,Y,Y],
+					[B,B,B,B,B,B,B,Y,Y,Y,Y,Y,Y,Y],
+					[B,B,B,B,B,B,B,Y,Y,Y,Y,Y,Y,Y],
+					[B,B,B,B,B,B,B,Y,Y,Y,Y,Y,Y,Y],
+					[B,B,B,B,B,B,B,Y,Y,Y,Y,Y,Y,Y]
+				]
+			}
+		]
+	},
+	{
+		type : 'France',
+		desc : 'puzzle using square',
+		levels : [
+			{
+				format : 'square',
+				table : [
+					[B,B,B,W,W,W,R,R,R],
+					[B,B,B,W,W,W,R,R,R],
+					[B,B,B,W,W,W,R,R,R],
+					[B,B,B,W,W,W,R,R,R],
+					[B,B,B,W,W,W,R,R,R]
+				]
+			},
+			{
+				format : 'square',
+				table : [
+					[B,B,B,B,W,W,W,W,R,R,R,R],
+					[B,B,B,B,W,W,W,W,R,R,R,R],
+					[B,B,B,B,W,W,W,W,R,R,R,R],
+					[B,B,B,B,W,W,W,W,R,R,R,R],
+					[B,B,B,B,W,W,W,W,R,R,R,R],
+					[B,B,B,B,W,W,W,W,R,R,R,R]
+				]
+			},
+			{
+				format : 'square',
+				table : [
+					[B,B,B,B,B,W,W,W,W,W,R,R,R,R,R],
+					[B,B,B,B,B,W,W,W,W,W,R,R,R,R,R],
+					[B,B,B,B,B,W,W,W,W,W,R,R,R,R,R],
+					[B,B,B,B,B,W,W,W,W,W,R,R,R,R,R],
+					[B,B,B,B,B,W,W,W,W,W,R,R,R,R,R],
+					[B,B,B,B,B,W,W,W,W,W,R,R,R,R,R],
+					[B,B,B,B,B,W,W,W,W,W,R,R,R,R,R]
+				]
+			}
+		]
+	},
+	{
+		type : 'Full-Color',
+		desc : 'puzzle using square',
+		levels : [
+			{
+				format : 'square',
+				table : [
+					[O,R,W,Y,B,G,S,L],
+					[O,R,W,Y,B,G,S,L],
+					[O,R,W,Y,B,G,S,L],
+					[O,R,W,Y,B,G,S,L],
+					[O,R,W,Y,B,G,S,L],
+					[O,R,W,Y,B,G,S,L],
+					[O,R,W,Y,B,G,S,L],
+					[O,R,W,Y,B,G,S,L]
+				]
+			}
+		]
+	}
+];
+
+function updateTorusPiece(in_structure, in_piece, in_deltaAngle, in_row, in_col) {
+	const poloidalAngle = in_structure.locationToRowAngle(in_row, in_col) + in_deltaAngle;
+	const knowledge = in_structure.knowledgeByPoloidalAngle(poloidalAngle);
+	updateChamferedGeometry(
+		in_piece.geometry,
+		knowledge.tWidth,
+		knowledge.bWidth,
+		knowledge.height,
+		knowledge.rotation
+	);
+	const angle = in_structure.toroidalAngle(in_structure.locationToCol(in_row, in_col));
+	in_piece.position.copy(in_structure.position(poloidalAngle, angle));
+	in_piece.quaternion.copy(in_structure.locationToQuaternion(in_row, in_col));
+}
+
+const gMeshLevelMap = ((in_diameter) => {
+	const map = new cCyclicMap();
+	const topologyMap = new Map([
+		['hexFlatTopped', {
+			factory : angleSharedHexFlatToppedFactory,
+			rowRatio : 1,
+			halfShift : cTorusStructure.halfShift.FIXED_COL
+		}],
+		['hexPointyTopped', {
+			factory : angleSharedHexPointyToppedFactory,
+			rowRatio : Math.sqrt(3) / 2,
+			halfShift : cTorusStructure.halfShift.FIXED_ROW
+		}],
+		['square', {
+			factory : angleSharedSquareFactory,
+			rowRatio : 1,
+			halfShift : cTorusStructure.halfShift.NONE
+		}]
+	]);
+	const conf = {
+		rZoom : 1.2,
+		tWeight : 0.5,
+		minorRatio : 0.5
+	};
+	const levelArr = (in_type => {
+		const puzzle = PUZZLE_DB.find(in_puzzle => in_puzzle.type === in_type);
+		if (!puzzle) {
+			return PUZZLE_DB[0].levels;
+		} else {
+			return puzzle.levels;
+		}
+	})(getParam('type'));
+	levelArr.forEach((in_level, in_ix) => {
+		const topology = topologyMap.get(in_level.format);
+		const rows = in_level.table.length;
+		const cols = Math.max(...in_level.table.map(in_row => in_row.length));
+		const majorRadius = in_diameter / 2 * conf.rZoom;
+		const minorRadius = majorRadius * conf.minorRatio;
+		const rowRatio = topology.rowRatio;
+		const unitSize = 2 * minorRadius * Math.tan(Math.PI / rows) / rowRatio;
+		const minWidth = 2 * (majorRadius - minorRadius) * Math.tan(Math.PI / cols);
+		const unitThick = Math.min(unitSize, minWidth) * conf.tWeight;
+		const st = new cTorusStructure(
+			rows,
+			cols,
+			majorRadius,
+			minorRadius,
+			unitSize,
+			topology.halfShift
+		);
+		const pieces = [];
+		const tubeRatio = (minorRadius - unitThick) / minorRadius;
+		const torusRatio = (majorRadius - minorRadius) / (majorRadius - minorRadius + unitThick);
+		const innerRatio = Math.min(tubeRatio, torusRatio);
+		for (let row = 0; row < st.rows; row++) {
+			for (let col = 0; col < st.cols; col++) {
+				const color = in_level.table[row][col];
+				if (color === null) {
+					continue;
+				}
+				const initialPoloidalAngle = st.locationToRowAngle(row, col);
+				const geometry = topology.factory.create(
+					unitSize,
+					innerRatio,
+					unitThick,
+					initialPoloidalAngle
+				);
+				const materials = shellMaterials(unitSize, color, BGCOLOR);
+				materials.push(edgeMaterial);
+				const piece = new THREE.Mesh(geometry, materials);
+				updateTorusPiece(st, piece, 0, row, col);
+				pieces.push(piece);
+			}
+		}
+		const stage = LABEL_LV + (in_ix + 1);
+		map.set(stage, {
+			format : in_level.format,
+			structure : st,
+			pieces : pieces
+		});
+	});
+	return map;
+})(COLONY_SIZE);
+
+/*
+	gWorld (cSphericalWorld)
+		|
+		+-- gColony (cCylinderColonyPuzzle)
+			|
+			+-- gColony.children <--- gMeshLevelMap
+*/
+
+const gColonyClass = cTorusColonyPuzzle;
+const gColony = new gColonyClass(getShellColor);
+
+const WORLD_RADIUS = COLONY_SIZE * 10;
+const WORLD_INIT_ZOOM = WORLD_RADIUS / 2;
+
+const gWorld = new cSphericalWorld(WORLD_RADIUS);
+gWorld.add(gColony);
+gWorld.moveView(0.5, 0.5);
+gWorld.motionZoom2(WORLD_INIT_ZOOM, 1000);
+
+class cWarpLine {
+	static #speed = 10;
+	static #gradation = 10;
+	constructor(in_canvas) {
+		const w = in_canvas.width;
+		const h = in_canvas.height;
+		this.ctx = in_canvas.getContext('2d');
+		this.box = new THREE.Box2(
+			new THREE.Vector2(0, 0),
+			new THREE.Vector2(w, h)
+		);
+		this.from = new THREE.Vector2(w / 2, h / 2);
+		this.#reset();
+	}
+	#reset() {
+		const angle = Math.random() * Math.PI * 2;
+		this.direction = new THREE.Vector2(Math.cos(angle), Math.sin(angle));
+		this.speed = Math.random() * cWarpLine.#speed + 5;
+		this.length = 0;
+	}
+	#curVec(in_scalar) {
+		return this.from.clone().add(this.direction.clone().multiplyScalar(in_scalar));
+	}
+	#drawGrayLine(in_from, in_to, in_grayScale) {
+		this.ctx.strokeStyle = COLOR.sGray(in_grayScale);
+		this.ctx.beginPath();
+		this.ctx.moveTo(in_from.x, in_from.y);
+		this.ctx.lineTo(in_to.x, in_to.y);
+		this.ctx.stroke();
+	}
+	update() {
+		this.length += this.speed;
+		const to = this.#curVec(this.length);
+		if (this.box.containsPoint(to)) {
+			const notch = this.length / cWarpLine.#gradation;
+			for (let i = 0; i < cWarpLine.#gradation; i++) {
+				this.#drawGrayLine(
+					this.#curVec(notch * i),
+					this.#curVec(notch * (i + 1)),
+					255 / cWarpLine.#gradation * (i + 1)
+				);
+			}
+		} else {
+			/*
+				*** NOTE ***
+				even if overwritung using black,
+				this.#drawGrayLine(this.from, to, 0x00);
+				smudge of white line will remain.
+			*/
+			this.#reset();
+		}
+	}
+}
+
+function warpViewProgress(in_canvas, in_lineCount) {
+	const warpLines = [];
+	for (let i = 0; i < in_lineCount; i++) {
+		warpLines.push(new cWarpLine(in_canvas));
+	}
+	return () => {
+		warpLines.forEach(in_line => {
+			in_line.update();
+		});
+	}
+}
+
+function complete() {
+	const progress = warpViewProgress(gBackgroundCanvas, 50);
+	gWorld.addAnimationHook(progress);
+	const duration = 2000;
+	gWorld.motionZoom2(WORLD_RADIUS * 1.5, duration * 0.9);
+	setTimeout(() => {
+		gWorld.removeAnimationHook(progress);
+		gColony.removeCompleteCallback();
+		const dialog = document.createElement('div');
+		Object.assign(dialog.style, {
+			width : 'auto',
+			height : 'auto',
+			color : 'white',
+			background : 'black',
+			borderRadius : '1em',
+			padding : '1.5em'
+		});
+		([
+			'<div>Congratulation !!</div>',
+			'<div>( Your score is : ' + gColony.getScore() + ' )</div>',
+			'<div>Thanks to your wisdom, peace in the universe has been preserved.</div>',
+			'<div>Click to go next stage.</div>',
+		]).forEach(in_fragment => {
+			dialog.innerHTML += in_fragment;
+		});
+		startDialog(dialog, () => {
+			drawCosmicView(gBackgroundCanvas, 400, 50);
+			gWorld.motionZoom2(WORLD_INIT_ZOOM, 1000);
+		});
+		nextLevel(false);
+	}, duration);
+}
+
+function initializeByLevel() {
+}
+
+(in_level => {
+	if (in_level === false) {
+		gMeshLevelMap.setOrder(2);
+	} else {
+		gMeshLevelMap.setOrder(in_level);
+	}
+})(getParam('level'));
+
+const ID_PREV_LEVEL = randomString();
+const ID_NEXT_LEVEL = randomString();
+
+async function updateLevel() {
+	const color = 0x000000;
+	await gWorld.motionFog(color, 0, 100);
+	const current = gMeshLevelMap.currItemByOrder();
+	gColony.setupPieces(current.v.pieces, current.v.structure);
+	await gWorld.motionFog(color, 100, 0);
+	const prev = gMeshLevelMap.prevItemByOrder();
+	const next = gMeshLevelMap.nextItemByOrder();
+	document.getElementById(ID_PREV_LEVEL).innerText = prev.k;
+	document.getElementById(ID_NEXT_LEVEL).innerText = next.k;
+	initializeByLevel();
+}
+
+updateLevel();
+
+/*
+	*** NOTE ***
+	in Safari, using await to get audio will cause the process to fail.
+	I'm not sure of the reason, but top-level await might be the cause.
+	this time use then() to avoid the issue.
+*/
+
+let SE_BEEP = beep(2000);
+let SE_DUMMY = beep(10);
+let SE_MOVED = SE_BEEP;
+let SE_ERROR = SE_BEEP;
+
+SOUND.MOVED.then(in_decompress => {
+	SE_MOVED = new Audio('data:audio/mpeg;base64,' + in_decompress);
+});
+
+SOUND.ERROR.then(in_decompress => {
+	SE_ERROR = new Audio('data:audio/mpeg;base64,' + in_decompress);
+});
+
+function shuffle(in_count) {
+	const randomAnimation = (in_remaining_count) => {
+		let overTheTop = false;
+		const callback = (in_ratio) => {
+			if ((in_ratio > 0.4) && !overTheTop) {
+				SE_MOVED.play();
+				overTheTop = true;
+			}
+			if (in_ratio < 1) {
+				return;
+			}
+			gWorld.removeAnimationHook(progress);
+			if (in_remaining_count > 1) {
+				(randomAnimation)(in_remaining_count - 1);
+			} else {
+				gWorld.stopRotation();
+				gColony.uiEnable();
+			}
+		};
+		const progress = gColony.makeRandomAnimationProgress(callback);
+		gWorld.addAnimationHook(progress);
+	};
+	gColony.registerCompleteCallback(complete);
+	gColony.uiDisable();
+	gWorld.startRotation(VEC3().random().multiplyScalar(0.05));
+	(randomAnimation)(in_count);
+}
+
+function shuffle3() {
+	shuffle(3);
+}
+
+function shuffle10() {
+	shuffle(10);
+}
+
+function uiHelp() {
+	const url = {
+		ver : './version.txt',
+		img : './side-six-help.gif',
+		src : 'https://github.com/nakayama-kazuki/202x/commit/'
+	};
+	const dialog = document.createElement('div');
+	Object.assign(dialog.style, {
+		width : 'auto',
+		height : 'auto',
+		color : 'white',
+		background : 'white',
+		borderRadius : '1em',
+		padding : '1em'
+	});
+	dialog.innerHTML += '<div><img src="' + url.img + '" /></div>';
+	const verLabel = document.createElement('div');
+	Object.assign(verLabel.style, {
+		textAlign : 'right'
+	});
+	dialog.appendChild(verLabel);
+	getResource(url.ver).then(in_hash => {
+		verLabel.innerHTML = 'version : <a href="' + url.src + in_hash + '">' + in_hash.substring(0, 7) + '</a>';
+		verLabel.addEventListener('mousedown', in_e => in_e.stopPropagation());
+		verLabel.addEventListener('touchstart', in_e => in_e.stopPropagation());
+	}).catch(in_err => {
+	    console.error(in_err);
+		verLabel.innerHTML = 'version : unknown';
+	});
+	startDialog(dialog);
+}
+
+function uiRights() {
+	const dialog = document.createElement('dl');
+	Object.assign(dialog.style, {
+		width : '30%',
+		height : 'auto',
+		background : 'black',
+		borderRadius : '1em',
+		padding : '1.5em'
+	});
+	([
+		'<dt>Rights</dt>',
+		'<dd>This software is based on MIT License.</dd>',
+		'<dd>The code can be freely modified and reused.</dd>',
+		'<dd>For full license details, please refer to :</dd>',
+		'<dd>https://opensource.org/licenses/MIT</dd>',
+		'<dt>Donations</dt>',
+		'<dd>While the use of images generated by this software is completely free, donations are welcome and greatly appreciated.</dd>',
+		'<dd>If you would like to support the development of this software, please consider making a donation using the QR code below (TBD).</dd>'
+	]).forEach(in_fragment => {
+		dialog.innerHTML += in_fragment;
+	});
+	startDialog(dialog);
+}
+
+function prevLevel(in_sound = true) {
+	if (in_sound) {
+		SE_BEEP.play();
+	}
+	gMeshLevelMap.shiftOrder(-1);
+	updateLevel();
+}
+
+function nextLevel(in_sound = true) {
+	if (in_sound) {
+		SE_BEEP.play();
+	}
+	gMeshLevelMap.shiftOrder(+1);
+	updateLevel();
+}
+
+(in_settings => {
+	let container = document.createElement('div');
+	Object.assign(container.style, {
+		position : 'absolute',
+		left : '5%',
+		top : '5%'
+	});
+	document.body.appendChild(container);
+	in_settings.forEach(in_setting => {
+		let button = document.createElement('button');
+		if (in_setting.id) {
+			button.id = in_setting.id;
+		}
+		if (in_setting.text) {
+			button.innerText = in_setting.text;
+		}
+		button.addEventListener('click', in_setting.func);
+		Object.assign(button.style, {
+			margin : '1.5px 1.5px 1.5px 1.5px',
+			borderRadius : '3px',
+			border : '1px solid gray',
+			cursor : 'pointer'
+		});
+		container.appendChild(button);
+	});
+})([
+	{
+		id : ID_PREV_LEVEL,
+		text : '(Prev)',
+		func : prevLevel
+	},
+	{
+		id : ID_NEXT_LEVEL,
+		text : '(Next)',
+		func : nextLevel
+	},
+	{
+		text : 'shuffle x3',
+		func : shuffle3
+	},
+	{
+		text : 'shuffle x10',
+		func : shuffle10
+	},
+	{
+		text : 'help',
+		func : uiHelp
+	},
+	{
+		text : 'rights',
+		func : uiRights
+	},
+	{
+		text : 'corridor',
+		func : () => location.href = 'https://pj-corridor.net/'
+	}
+]);
+
+function drawCosmicView(in_canvas, in_stars, in_nebulae_patterns, in_color = 0x000064) {
+	const ctx = in_canvas.getContext('2d');
+	const w = in_canvas.width;
+	const h = in_canvas.height;
+	ctx.fillStyle = 'black';
+	ctx.fillRect(0, 0, w, h);
+	for (let i = 0; i < in_nebulae_patterns; i++) {
+		const x = Math.random() * w;
+		const y = Math.random() * h;
+		const r = Math.random() * 100 + 50;
+		const gradient = ctx.createRadialGradient(x, y, 0, x, y, r);
+		gradient.addColorStop(0, COLOR.sRGBA(in_color, 127));
+		gradient.addColorStop(1, COLOR.sRGBA(in_color, 0));
+		ctx.beginPath();
+		ctx.arc(x, y, r, 0, Math.PI * 2, false);
+		ctx.fillStyle = gradient;
+		ctx.fill();
+	}
+	for (let i = 0; i < in_stars; i++) {
+		const x = Math.random() * w;
+		const y = Math.random() * h;
+		const r = Math.random() * 1;
+		ctx.beginPath();
+		ctx.arc(x, y, r, 0, Math.PI * 2, false);
+		ctx.fillStyle = 'white';
+		ctx.fill();
+	}
+}
+
+/*
+	event handlers
+*/
+
+function drawBackground(in_canvas) {
+	Object.assign(in_canvas.style, {
+		position : 'absolute',
+		left : 0,
+		top : 0,
+		zIndex : -1
+	});
+	drawCosmicView(in_canvas, 400, 50);
+}
+
+const gBackgroundCanvas = document.createElement('CANVAS');
+
+function setupBody(in_document) {
+	if (!in_document.body) {
+		in_document.documentElement.appendChild(in_document.createElement('BODY'));
+	}
+	Object.assign(in_document.body.style, {
+		margin : '0',
+		overflow : 'hidden'
+	});
+}
+
+function createChildWindow(in_document) {
+	return new Promise(in_callback => {
+		setupBody(in_document);
+		const iframe = in_document.createElement('iframe');
+		in_document.body.appendChild(iframe);
+		Object.assign(iframe.style, {
+			width: '100%',
+			height: '100%',
+			border: 'none'
+		});
+		/*
+			*** NOTE ***
+			although Chrome can use iframe.contentDocument right after createElement,
+			Firefox can not use it ant needs to use asynchronous process.
+			by the way, if you use not timer but load event,
+			your code will not work for Chrome.
+		*/
+		setTimeout(() => {
+			setupBody(iframe.contentDocument);
+			(in_callback)(iframe.contentWindow);
+		}, 0);
+	});
+}
+
+document.addEventListener('DOMContentLoaded', (async () => {
+	/*
+		*** NOTE ***
+		without iframe (outer window),
+		geometry in event will be wrong because of google ads
+	*/
+	const outer = await createChildWindow(document);
+	let resizeWorld = in_ev => {
+		gWorld.resize(outer.innerWidth, outer.innerHeight);
+		gBackgroundCanvas.width = outer.innerWidth;
+		gBackgroundCanvas.height = outer.innerHeight;
+		drawBackground(gBackgroundCanvas);
+	};
+	outer.addEventListener('resize', debouncing(resizeWorld, 300));
+	outer.dispatchEvent(new Event('resize'));
+	outer.document.body.appendChild(gWorld.canvas);
+	outer.document.body.appendChild(gBackgroundCanvas);
+	gWorld.start();
+}));
+
+const knock = nonReentrantAsync(async () => {
+	SE_ERROR.play();
+	await gWorld.motionKnock();
+});
+
+const notifyDelta = (() => {
+	const RC = gColonyClass.uiSetDeltaPositionRC;
+	return in_ndc => {
+		const intersects = gWorld.intersectPositive(in_ndc);
+		if (intersects.length === 0) {
+			return;
+		}
+		const movable = {
+			fixedCol : true,
+			fixedRow : true
+		};
+		const result = gColony.uiNotifyDeltaPosition(intersects[0].object, intersects[0].point, ndcToAbs(in_ndc), movable);
+		if (result === RC.UNMOVABLE) {
+			knock();
+		}
+	}
+})();
+
+const focusHere = (() => {
+	let prev = null;
+	return in_ndc => {
+		let intersects = gWorld.intersectPositive(in_ndc);
+		if (intersects.length === 0) {
+			if (prev) {
+				setShellColor(prev, prev.userData.original);
+				/*
+					*** NOTE ***
+					as materials made by boxMaterials will be cached using cCache,
+					you don't need to call dispose() when mouseout.
+				*/
+				delete prev.userData.original;
+				prev = null;
+			}
+			return;
+		}
+		const curr = intersects[0].object;
+		// assume that each face is composed of two faces
+		if (prev) {
+			if (prev === curr) {
+				return;
+			} else {
+				setShellColor(prev, prev.userData.original);
+			}
+		}
+		prev = curr;
+		curr.userData.original = getShellColor(curr);
+		const color = new THREE.Color(prev.userData.original);
+		const highlight = 0.3;
+		setShellColor(curr, color.lerp(new THREE.Color(0xFFFFFF), highlight).getHex());
+	}
+})();
+
+function chooseHere(in_ev) {
+	const ndc = ndcFromEvent(in_ev);
+	let intersects = gWorld.intersectPositive(ndc);
+	if (intersects.length === 0) {
+		return;
+	}
+	knock();
+}
+
+(() => {
+	const closure = {
+		x : -1,
+		y : -1,
+		once : false
+	};
+	const start = in_ev => {
+		if (!closure.once) {
+			/*
+				*** NOTE ***
+				Safari may restrict sound without user interaction.
+				because of this, the sound does not work without this code.
+			*/
+			SE_DUMMY.play();
+			closure.once = true;
+		}
+		const ndc = ndcFromEvent(in_ev);
+		const intersects = gWorld.intersectPositive(ndc);
+		if (intersects.length === 0) {
+			return;
+		}
+		closure.x = in_ev.clientX;
+		closure.y = in_ev.clientY;
+		gColony.uiSetInitPosition(intersects[0].point, ndcToAbs(ndc));
+	};
+	const move = thresholding(in_ev => {
+		closure.x = -1;
+		closure.y = -1;
+		const ndc = ndcFromEvent(in_ev);
+		if (gColony.uiIsMoving()) {
+			if (gColony.uiUpdatePosition(ndcToAbs(ndc))) {
+				SE_MOVED.play();
+			}
+		} else {
+			if (gColony.uiIsDragging()) {
+				notifyDelta(ndc);
+			} else {
+				if (!in_ev[isEmulated]) {
+					// focusHere(ndc);
+				}
+			}
+		}
+	});
+	const stop = in_ev => {
+		const releaseProgress = gColony.uiRelease(in_changed => {
+			gWorld.removeAnimationHook(releaseProgress);
+		});
+		if (releaseProgress) {
+			gWorld.addAnimationHook(releaseProgress);
+		} else {
+			if ((closure.x !== in_ev.clientX) || (closure.y !== in_ev.clientY)) {
+				return;
+			}
+			chooseHere(in_ev);
+		}
+	};
+	let handlers = {
+		'mousedown' : start,
+		'mousemove' : move,
+		'mouseleave' : stop,
+		'mouseout' : stop,
+		'mouseup' : stop
+	};
+	for (let [eventName, handler] of Object.entries(handlers)) {
+		gWorld.canvas.addEventListener(eventName, handler);
+	}
+})();
+
+</script>
+</body>
+</html>
