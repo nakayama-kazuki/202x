@@ -151,10 +151,18 @@ export class cCylinderStructure extends cBaseStructure {
 		in_colsForLength,
 		in_origin,
 		in_colsDelta,
-		in_halfShift = cCylinderStructure.halfShift.NONE,
-		in_crossSectionRotation = 0
+		in_options = {}
 	) {
-		super(in_rowsForCircle, in_colsForLength, in_halfShift, in_crossSectionRotation);
+		const options = {
+			halfShift : cCylinderStructure.halfShift.NONE,
+			crossSectionRotation : 0
+		};
+		Object.keys(options).forEach(in_prop => {
+			if (in_options.hasOwnProperty(in_prop)) {
+				options[in_prop] = in_options[in_prop];
+			}
+		});
+		super(in_rowsForCircle, in_colsForLength, options.halfShift, options.crossSectionRotation);
 		this.#origin = in_origin.clone();
 		this.colsDelta = in_colsDelta;
 	}
@@ -206,27 +214,37 @@ export class cCylinderStructure extends cBaseStructure {
 }
 
 export class cTorusStructure extends cBaseStructure {
-	static #gapRatio = 0.05;
 	#size;
+	#gapRatio;
 	constructor(
 		in_rowsForPoloidal,
 		in_colsForToroidal,
 		in_majorRadius,
 		in_minorRadius,
 		in_size,
-		in_halfShift = cTorusStructure.halfShift.NONE,
-		in_center = VEC3(0, 0, 0),
-		in_poloidalRotation = 0
+		in_options = {}
 	) {
-		super(in_rowsForPoloidal, in_colsForToroidal, in_halfShift, in_poloidalRotation);
+		const options = {
+			halfShift : cTorusStructure.halfShift.NONE,
+			center : VEC3(0, 0, 0),
+			poloidalRotation : 0,
+			gapRatio : 0.05
+		};
+		Object.keys(options).forEach(in_prop => {
+			if (in_options.hasOwnProperty(in_prop)) {
+				options[in_prop] = in_options[in_prop];
+			}
+		});
+		super(in_rowsForPoloidal, in_colsForToroidal, options.halfShift, options.poloidalRotation);
 		this.majorRadius = in_majorRadius;
 		this.minorRadius = in_minorRadius;
 		this.#size = in_size;
+		this.#gapRatio = options.gapRatio;
 		this.colsAngle = Math.PI * 2 / in_colsForToroidal;
-		this.center = in_center.clone();
+		this.center = options.center.clone();
 	}
 	get gap() {
-		return this.#size * cTorusStructure.#gapRatio;
+		return this.#size * this.#gapRatio;
 	}
 	getDelta(in_srcPos, in_dstPos) {
 		const src = in_srcPos.clone().sub(this.center);
@@ -1608,8 +1626,10 @@ export class cTorusColony extends cColony {
 			cols,
 			VEC3(colsDelta * (cols - 1) / 2, radius, 0),
 			colsDelta * -1,
-			st.halfShift,
-			st.crossSectionRotation - Math.PI / 2
+			{
+				halfShift : st.halfShift,
+				crossSectionRotation : st.crossSectionRotation - Math.PI / 2
+			}
 		);
 		const geometry = topology.factory.create(unitSize, (radius - unitThick) / radius, unitThick);
 		const pieces = [];

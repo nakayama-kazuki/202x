@@ -189,7 +189,65 @@ const N = null;
 
 const PUZZLE_DB = [
 	{
-		type : 'square',
+		type : 'flag',
+		desc : 'complete the national flag',
+		levels : [
+			{
+				format : 'square',
+				table : [
+					[G,W,R],
+					[G,W,R],
+					[G,W,R],
+					[G,W,R],
+					[G,W,R],
+					[G,W,N]
+				]
+			},
+			{
+				format : 'hexFlatTopped',
+				table : [
+					[B,W,R],
+					[B,W,R],
+					[B,W,R],
+					[B,W,R],
+					[B,W,R],
+					[B,W,R],
+					[B,W,R],
+					[B,W,N]
+				]
+			},
+			{
+				format : 'square',
+				table : [
+					[B,B,Y,B,B],
+					[B,B,Y,B,B],
+					[B,B,Y,B,B],
+					[B,B,Y,B,B],
+					[B,B,Y,B,B],
+					[Y,Y,Y,Y,Y],
+					[B,B,Y,B,B],
+					[B,B,Y,B,N],
+				]
+			},
+			{
+				format : 'hexFlatTopped',
+				table : [
+					[W,W,W,W,W],
+					[W,W,W,W,W],
+					[W,R,R,R,W],
+					[W,R,R,R,W],
+					[W,W,R,W,W],
+					[W,W,W,W,W],
+					[W,W,W,W,N],
+					[W,W,W,W,W],
+					[W,W,W,W,W],
+					[W,W,W,W,W]
+				]
+			}
+		]
+	},
+	{
+		type : 'normal',
 		desc : 'puzzle using square',
 		levels : [
 			{
@@ -276,23 +334,37 @@ const gMeshLevelMap = ((in_diameter) => {
 		['hexFlatTopped', {
 			factory : allSharedHexFlatToppedFactory,
 			rowRatio : 1,
+			colRatio : Math.sqrt(3) / 2,
+			marginRow : (in_size, in_margin) => in_margin,
+			marginCol : (in_size, in_margin) => in_margin * Math.sqrt(3) / 2,
 			halfShift : cCylinderStructure.halfShift.FIXED_COL
 		}],
 		['hexPointyTopped', {
 			factory : allSharedHexPointyToppedFactory,
 			rowRatio : Math.sqrt(3) / 2,
+			colRatio : 1,
+			marginRow : (in_size, in_margin) => in_margin * Math.sqrt(3) / 2,
+			marginCol : (in_size, in_margin) => in_margin,
 			halfShift : cCylinderStructure.halfShift.FIXED_ROW
 		}],
 		['square', {
 			factory : allSharedSquareFactory,
 			rowRatio : 1,
+			colRatio : 1,
+			marginRow : (in_size, in_margin) => 0,
+			marginCol : (in_size, in_margin) => in_margin,
 			halfShift : cCylinderStructure.halfShift.NONE
 		}]
 	]);
+	const conf = {
+		rZoom : 1.2,
+		mWeight : 0.15,
+		tWeight : 0.3
+	};
 	const levelArr = (in_type => {
 		const puzzle = PUZZLE_DB.find(in_puzzle => in_puzzle.type === in_type);
 		if (!puzzle) {
-			gTypeParamIsInvalid = true; 
+			gTypeParamIsInvalid = true;
 			return PUZZLE_DB[0].levels;
 		} else {
 			return puzzle.levels;
@@ -302,26 +374,31 @@ const gMeshLevelMap = ((in_diameter) => {
 		const topology = topologyMap.get(in_level.format);
 		const rows = in_level.table.length;
 		const cols = Math.max(...in_level.table.map(in_row => in_row.length));
-		const radius = in_diameter / 2;
-		const circumf = in_diameter * Math.PI;
-		const unitSize = circumf / rows / topology.rowRatio;
-		const unitThick = unitSize * 0.3;
+		const baseRadius = in_diameter / 2 * conf.rZoom;
+		const basePitch = 2 * Math.PI * baseRadius / rows;
+		const baseMargin = basePitch * conf.mWeight;
+		const unitSize = basePitch - baseMargin;
+		const marginRow = topology.marginRow(unitSize, baseMargin);
+		const marginCol = topology.marginCol(unitSize, baseMargin);
+		const pitchRow = unitSize * topology.rowRatio + marginRow;
+		const pitchCol = unitSize * topology.colRatio + marginCol;
+		const radius = pitchRow * rows / (2 * Math.PI);
+		const unitThick = unitSize * conf.tWeight;
+		const innerRatio = (radius - unitThick) / radius;
+		const geometry = topology.factory.create(unitSize, innerRatio, unitThick);
 		// reference point for position calculation
-		const o_x = unitSize * (cols - 1) / 2 * -1;
-		const o_y = (in_diameter / 2 - unitThick) * 1.2;
+		const o_x = pitchCol * (cols - 1) / 2 * -1;
+		const o_y = radius;
 		const o_z = 0;
 		const st = new cCylinderStructure(
 			rows,
 			cols,
 			VEC3(o_x, o_y, o_z),
-			unitSize,
-			topology.halfShift
+			pitchCol,
+			{
+				halfShift : topology.halfShift
+			}
 		);
-		const radian = 6;
-		const outerLen = unitSize - radian * 2;
-		const innerRatio = (radius - unitThick) / radius;
-		const thickness = unitThick - radian * 2;
-		const geometry = topology.factory.create(outerLen, innerRatio, thickness);
 		const pieces = [];
 		for (let col = 0; col < st.cols; col++) {
 			for (let row = 0; row < st.rows; row++) {
@@ -489,9 +566,7 @@ function menu() {
 }
 
 (in_level => {
-	if (in_level === false) {
-		gMeshLevelMap.setOrder(2);
-	} else {
+	if (typeof in_level === 'number') {
 		gMeshLevelMap.setOrder(in_level);
 	}
 })(getParam('level'));

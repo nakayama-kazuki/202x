@@ -496,7 +496,9 @@ const gCyclicLevels = ((in_diameter) => {
 			majorRadius,
 			minorRadius,
 			unitSize,
-			topology.halfShift
+			{
+				halfShift : topology.halfShift
+			}
 		);
 		const pieces = [];
 		const tubeRatio = (minorRadius - unitThick) / minorRadius;

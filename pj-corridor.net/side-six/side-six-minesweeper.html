@@ -500,7 +500,9 @@ const gCyclicLevels = ((in_diameter) => {
 			cols,
 			VEC3(o_x, o_y, o_z),
 			pitchCol,
-			topology.halfShift
+			{
+				halfShift : topology.halfShift
+			}
 		);
 		const pieces = [];
 		for (let row = 0; row < rows; row++) {
