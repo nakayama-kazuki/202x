@@ -1178,10 +1178,10 @@ const notifyDelta = (() => {
 		if (intersects.length === 0) {
 			return;
 		}
-		const movable = {
-			fixedCol : gMinesweeper.rotatableFixedCol(),
-			fixedRow : gMinesweeper.rotatableFixedRow()
-		};
+		const movable = new Map([
+			[gColonyClass.moveTypes.FIXED_COL, gMinesweeper.rotatableFixedCol()],
+			[gColonyClass.moveTypes.FIXED_ROW, gMinesweeper.rotatableFixedRow()]
+		]);
 		const result = gColony.uiNotifyDeltaPosition(intersects[0].object, intersects[0].point, ndcToAbs(in_ndc), movable);
 		if (result === RC.UNMOVABLE) {
 			effectError();

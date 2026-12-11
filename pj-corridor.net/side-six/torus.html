@@ -916,10 +916,10 @@ const notifyDelta = (() => {
 		if (intersects.length === 0) {
 			return;
 		}
-		const movable = {
-			fixedCol : true,
-			fixedRow : true
-		};
+		const movable = new Map([
+			[gColonyClass.moveTypes.FIXED_COL, true],
+			[gColonyClass.moveTypes.FIXED_ROW, true]
+		]);
 		const result = gColony.uiNotifyDeltaPosition(intersects[0].object, intersects[0].point, ndcToAbs(in_ndc), movable);
 		if (result === RC.UNMOVABLE) {
 			knock();

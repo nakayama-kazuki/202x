@@ -77,6 +77,44 @@ class cBaseStructure {
 		FIXED_COL : Symbol(),
 		FIXED_ROW : Symbol()
 	};
+	static delta = {
+		V : Symbol(),
+		H : Symbol(),
+		V_L : Symbol(),
+		V_R : Symbol(),
+		H_U : Symbol(),
+		H_D : Symbol()
+	};
+	#makeDeltaMap(in_pitchRow, in_pitchCol) {
+		switch (this.halfShift) {
+		case cBaseStructure.halfShift.NONE :
+			return new Map([
+				[cBaseStructure.delta.V, new THREE.Vector2(0, 1)],
+				[cBaseStructure.delta.H, new THREE.Vector2(1, 0)]
+			]);
+		case cBaseStructure.halfShift.FIXED_COL :
+			return new Map([
+				[cBaseStructure.delta.V, new THREE.Vector2(0, 1)],
+				[cBaseStructure.delta.H_U, new THREE.Vector2(in_pitchCol, -in_pitchRow / 2).normalize()],
+				[cBaseStructure.delta.H_D, new THREE.Vector2(in_pitchCol, +in_pitchRow / 2).normalize()]
+			]);
+		case cBaseStructure.halfShift.FIXED_ROW :
+			return new Map([
+				[cBaseStructure.delta.H, new THREE.Vector2(1, 0)],
+				[cBaseStructure.delta.V_L, new THREE.Vector2(-in_pitchCol / 2, in_pitchRow).normalize()],
+				[cBaseStructure.delta.V_R, new THREE.Vector2(+in_pitchCol / 2, in_pitchRow).normalize()]
+			]);
+		default :
+			throw new Error('unsupported halfShift');
+		}
+	}
+	projectDelta(in_dx, in_dy, in_pitchRow, in_pitchCol) {
+		const map = new Map();
+		for (const [dir, vec] of this.#makeDeltaMap(in_pitchRow, in_pitchCol)) {
+			map.set(dir, in_dx * vec.x + in_dy * vec.y);
+		}
+		return map;
+	}
 	constructor(in_rowsForCrossSection, in_colsForLongitudinal, in_halfShift, in_crossSectionRotation = 0) {
 		if (typeof this.locationToPosition !== 'function') {
 			throw new Error('locationToPosition() must be implemented by subclass');
@@ -153,6 +191,13 @@ export class cCylinderStructure extends cBaseStructure {
 		in_colsDelta,
 		in_options = {}
 	) {
+		/*
+			in_origin :
+				contains the cylinder radius, which allows us to calculate the spacing
+				between the in_rowsForCircle pieces arranged around the circumference.
+			in_colsDelta :
+				the spacing between the in_colsForLength pieces along the cylinder axis.
+		*/
 		const options = {
 			halfShift : cCylinderStructure.halfShift.NONE,
 			crossSectionRotation : 0
@@ -169,12 +214,14 @@ export class cCylinderStructure extends cBaseStructure {
 	getDelta(in_srcPos, in_dstPos) {
 		const srcYZ = new THREE.Vector2(in_srcPos.y, in_srcPos.z);
 		const dstYZ = new THREE.Vector2(in_dstPos.y, in_dstPos.z);
-		return {
-			fixedColDelta : srcYZ.distanceTo(dstYZ),
-			fixedRowDelta : Math.abs(in_dstPos.x - in_srcPos.x),
-			rowDirection : srcYZ.cross(dstYZ) > 0 ? 1 : -1,
-			colDirection : in_dstPos.x > in_srcPos.x ? 1 : -1
-		};
+		const angle = Math.atan2(srcYZ.cross(dstYZ), srcYZ.dot(dstYZ));
+		const radius = this.#origin.y;
+		return this.projectDelta(
+			in_dstPos.x - in_srcPos.x,
+			angle * radius,
+			radius * this.rowsAngle,
+			this.colsDelta
+		);
 	}
 	locationToPosition(in_row, in_col) {
 		const pos = this.#origin.clone();
@@ -256,12 +303,13 @@ export class cTorusStructure extends cBaseStructure {
 		const angleDelta = (in_a, in_b) => Math.atan2(Math.sin(in_b - in_a), Math.cos(in_b - in_a));
 		const poloidalDelta = angleDelta(srcPoloidalAngle, dstPoloidalAngle);
 		const toroidalDelta = angleDelta(srcToroidalAngle, dstToroidalAngle);
-		return {
-			fixedColDelta : Math.abs(poloidalDelta) * this.minorRadius,
-			fixedRowDelta : Math.abs(toroidalDelta) * (this.majorRadius + this.minorRadius * Math.cos(srcPoloidalAngle)),
-			rowDirection : Math.sign(poloidalDelta),
-			colDirection : Math.sign(toroidalDelta)
-		};
+		const localRadius = this.majorRadius + this.minorRadius * Math.cos(srcPoloidalAngle); // 追加
+		return this.projectDelta(
+			toroidalDelta * localRadius,
+			poloidalDelta * this.minorRadius,
+			this.minorRadius * this.rowsAngle,
+			localRadius * this.colsAngle
+		);
 	}
 	locationToPosition(in_row, in_col) {
 		const poloidalAngle = this.locationToRowAngle(in_row, in_col);
@@ -737,26 +785,24 @@ class cColony extends THREE.Object3D {
 	affectedFixedRowPieces(in_piece) {
 		return this.alignedPieces(in_piece, false, true);
 	}
-	#decideMoveType(in_fixedColDelta, in_fixedRowDelta, in_movable) {
-		if (in_movable.fixedCol && in_movable.fixedRow) {
-			if (in_fixedColDelta > in_fixedRowDelta) {
-				return cColony.moveTypes.FIXED_COL;
-			} else {
-				return cColony.moveTypes.FIXED_ROW;
-			}
-		}
-		if (in_movable.fixedCol) {
-			return cColony.moveTypes.FIXED_COL;
-		}
-		if (in_movable.fixedRow) {
-			return cColony.moveTypes.FIXED_ROW;
-		}
-		return null;
-	}
 	static moveTypes = {
-		FIXED_COL : Symbol(),
-		FIXED_ROW : Symbol()
+		...cBaseStructure.delta,
+		FIXED_COL : cBaseStructure.delta.V,
+		FIXED_ROW : cBaseStructure.delta.H
 	};
+	#decideMoveType(in_deltaMap, in_movable) {
+		const arr = Array.from(in_deltaMap);
+		arr.sort((in_a, in_b) => Math.abs(in_b[1]) - Math.abs(in_a[1]));
+		const [dir, delta] = arr[0];
+		const threshold = 1.5;
+		if (delta === 0 || Math.abs(delta) < Math.abs(arr[1][1]) * threshold) {
+			return null;
+		}
+		return {
+			moveType : in_movable.get(dir) ? dir : null,
+			direction : Math.sign(delta)
+		};
+	}
 	makeAnimationProgress(in_group, in_moveType, in_startAmount, in_lastAmount, in_callback) {
 		const amount = Math.abs(in_lastAmount - in_startAmount);
 		const duration = this.moveTypeToDuration(in_moveType, amount);
@@ -932,20 +978,16 @@ class cColony extends THREE.Object3D {
 		}
 		const ctx = this.#uiSession.ctx;
 		const st = this.currPiecesCache.structure;
-		const {fixedColDelta, fixedRowDelta, rowDirection, colDirection} = st.getDelta(ctx.initPosV3, in_posV3);
-		const notEnough = (in_threshold => {
-			return (in_a, in_b) => {
-				return (in_a < in_threshold * in_b) && (in_b < in_threshold * in_a);
-			};
-		})(1.5);
-		if (notEnough(fixedColDelta, fixedRowDelta)) {
+		const deltaMap = st.getDelta(ctx.initPosV3, in_posV3);
+		const decided = this.#decideMoveType(deltaMap, in_movable);
+		if (!decided) {
 			return RC.NOTENOUGH;
 		}
-		const moveType = this.#decideMoveType(fixedColDelta, fixedRowDelta, in_movable);
+		const {moveType, direction} = decided;
 		if (moveType === null) {
 			return RC.UNMOVABLE;
 		}
-		const ret = this.moveTypeToCtx(in_piece, moveType, rowDirection, colDirection);
+		const ret = this.moveTypeToCtx(in_piece, moveType, direction);
 		if (!ret.movable) {
 			return RC.UNMOVABLE;
 		}
@@ -1070,7 +1112,7 @@ export class cCylinderColony extends cColony {
 		const nextPosition = this.currPiecesCache.structure.locationToPosition(location.row, nextCol);
 		return nextPosition.x - in_piece.position.x;
 	}
-	moveTypeToCtx(in_piece, in_moveType, in_rowDirection, in_colDirection) {
+	moveTypeToCtx(in_piece, in_moveType, in_direction) {
 		const ret = {movable : false, pieces : null, direction : 0, range : null};
 		switch (in_moveType) {
 		case cColony.moveTypes.FIXED_COL :
@@ -1078,10 +1120,10 @@ export class cCylinderColony extends cColony {
 			if (ret.pieces.length !== this.children.length) {
 				ret.movable = true;
 			}
-			ret.direction = in_rowDirection;
+			ret.direction = in_direction;
 			break;
 		case cColony.moveTypes.FIXED_ROW :
-			ret.direction = in_colDirection;
+			ret.direction = in_direction;
 			ret.pieces = this.affectedSlidePieces(in_piece, ret.direction);
 			const amount = this.slidableDistance(ret.pieces[ret.pieces.length - 1], ret.direction);
 			if (amount !== 0) {
@@ -1353,7 +1395,7 @@ export class cTorusColony extends cColony {
 			}
 		}
 	}
-	moveTypeToCtx(in_piece, in_moveType, in_rowDirection, in_colDirection) {
+	moveTypeToCtx(in_piece, in_moveType, in_direction) {
 		const ret = {movable : false, pieces : null, direction : 0, range : null};
 		switch (in_moveType) {
 		case cColony.moveTypes.FIXED_COL :
@@ -1361,14 +1403,14 @@ export class cTorusColony extends cColony {
 			if (ret.pieces.length !== this.children.length) {
 				ret.movable = true;
 			}
-			ret.direction = in_rowDirection;
+			ret.direction = in_direction;
 			break;
 		case cColony.moveTypes.FIXED_ROW :
 			ret.pieces = this.affectedFixedRowPieces(in_piece);
 			if (ret.pieces.length !== this.children.length) {
 				ret.movable = true;
 			}
-			ret.direction = in_colDirection;
+			ret.direction = in_direction;
 			break;
 		default :
 			throw new Error('unsupported moveType');
