@@ -55,6 +55,9 @@ import {
 	customCapsuleGeometry,
 	cSphericalWorld
 } from 'basic';
+import {
+	cGridRule
+} from './grid-rule.js';
 
 const AXES = {
 	x : VEC3(1, 0, 0),
@@ -670,6 +673,28 @@ class cColony extends THREE.Object3D {
 			throw new Error('no cacheKey');
 		}
 	}
+	get rule() {
+		const cache = this.currPiecesCache;
+		if (!cache.rule) {
+			const formatMap = new Map([
+				[cBaseStructure.halfShift.NONE, 'square'],
+				[cBaseStructure.halfShift.FIXED_COL, 'hexFlatTopped'],
+				[cBaseStructure.halfShift.FIXED_ROW, 'hexPointyTopped']
+			]);
+			cache.rule = new cGridRule(
+				formatMap.get(cache.structure.halfShift),
+				{
+					row : cache.structure.rows,
+					col : cache.structure.cols
+				},
+				{
+					row : false,
+					col : (cache.structure instanceof cCylinderStructure)
+				}
+			);
+		}
+		return cache.rule;
+	}
 	getColorTable() {
 		const st = this.currPiecesCache.structure;
 		const table = [];
@@ -790,6 +815,21 @@ class cColony extends THREE.Object3D {
 		FIXED_COL : cBaseStructure.delta.V,
 		FIXED_ROW : cBaseStructure.delta.H
 	};
+	static #moveTypeToAngleMap = new Map([
+		[cColony.moveTypes.H_U,  60],
+		[cColony.moveTypes.H,    90],
+		[cColony.moveTypes.H_D, 120],
+		[cColony.moveTypes.V_R, 150],
+		[cColony.moveTypes.V,   180],
+		[cColony.moveTypes.V_L, 210]
+	]);
+	moveTypeToAngle(in_moveType, in_sign = 1) {
+		const angle = cColony.#moveTypeToAngleMap.get(in_moveType);
+		if (angle === undefined) {
+			throw new Error('unsupported moveType');
+		}
+		return (angle + (in_sign < 0 ? 180 : 0)) % 360;
+	}
 	#decideMoveType(in_deltaMap, in_movable) {
 		const arr = Array.from(in_deltaMap);
 		arr.sort((in_a, in_b) => Math.abs(in_b[1]) - Math.abs(in_a[1]));
@@ -1088,13 +1128,15 @@ export class cCylinderColony extends cColony {
 			}
 		}
 	}
-	affectedSlidePieces(in_piece, in_sign) {
+	affectedSlidePieces(in_piece, in_moveType, in_sign) {
 		const location = this.pieceToLocation(in_piece);
 		const affected = [in_piece];
-		for (let col = location.col + in_sign; 0 <= col && col < this.currPiecesCache.structure.cols; col += in_sign) {
+		const angle = this.moveTypeToAngle(in_moveType, in_sign);
+		const {indexes} = this.rule.ray(location.row, location.col, angle, false);
+		for (const {row, col} of indexes) {
 			const piece = this.children.find(in_child => {
 				const childLocation = this.pieceToLocation(in_child);
-				return childLocation.row === location.row && childLocation.col === col;
+				return childLocation.row === row && childLocation.col === col;
 			});
 			if (!piece) {
 				break;
@@ -1103,14 +1145,22 @@ export class cCylinderColony extends cColony {
 		}
 		return affected;
 	}
-	slidableDistance(in_piece, in_sign) {
+	slidableDistance(in_piece, in_moveType, in_sign) {
 		const location = this.pieceToLocation(in_piece);
-		const nextCol = location.col + in_sign;
-		if ((nextCol < 0) || (this.currPiecesCache.structure.cols <= nextCol)) {
+		const angle = this.moveTypeToAngle(in_moveType, in_sign);
+		const next = this.rule.neighbor(location.row, location.col).get(angle);
+		if (!next) {
 			return 0;
 		}
-		const nextPosition = this.currPiecesCache.structure.locationToPosition(location.row, nextCol);
-		return nextPosition.x - in_piece.position.x;
+		const occupied = this.children.some(in_child => {
+			const childLocation = this.pieceToLocation(in_child);
+			return childLocation.row === next.row && childLocation.col === next.col;
+		});
+		if (occupied) {
+			return 0;
+		}
+		const nextPosition = this.currPiecesCache.structure.locationToPosition(next.row, next.col);
+		return Math.abs(nextPosition.x - in_piece.position.x) * in_sign;
 	}
 	moveTypeToCtx(in_piece, in_moveType, in_direction) {
 		const ret = {movable : false, pieces : null, direction : 0, range : null};
@@ -1122,10 +1172,14 @@ export class cCylinderColony extends cColony {
 			}
 			ret.direction = in_direction;
 			break;
+		case cColony.moveTypes.H_U :
+		case cColony.moveTypes.H_D :
+		case cColony.moveTypes.V_R :
+		case cColony.moveTypes.V_L :
 		case cColony.moveTypes.FIXED_ROW :
 			ret.direction = in_direction;
-			ret.pieces = this.affectedSlidePieces(in_piece, ret.direction);
-			const amount = this.slidableDistance(ret.pieces[ret.pieces.length - 1], ret.direction);
+			ret.pieces = this.affectedSlidePieces(in_piece, in_moveType, ret.direction);
+			const amount = this.slidableDistance(ret.pieces[ret.pieces.length - 1], in_moveType, ret.direction);
 			if (amount !== 0) {
 				ret.movable = true;
 			}
@@ -1137,7 +1191,8 @@ export class cCylinderColony extends cColony {
 		return ret;
 	}
 	moveTypeToAdjustAmount(in_ctx, in_amount) {
-		if (in_ctx.moveType === cColony.moveTypes.FIXED_ROW) {
+		// movableRange is set only when sliding
+		if (in_ctx.movableRange) {
 			in_amount *= 250;
 			in_amount = Math.max(in_ctx.movableRange.min, Math.min(in_ctx.movableRange.max, in_amount));
 		}
@@ -1147,6 +1202,10 @@ export class cCylinderColony extends cColony {
 		switch (in_moveType) {
 		case cColony.moveTypes.FIXED_COL :
 			return in_amount / (Math.PI / 2) * 500;
+		case cColony.moveTypes.H_U :
+		case cColony.moveTypes.H_D :
+		case cColony.moveTypes.V_R :
+		case cColony.moveTypes.V_L :
 		case cColony.moveTypes.FIXED_ROW :
 			return 100;
 		default :
@@ -1158,28 +1217,40 @@ export class cCylinderColony extends cColony {
 		switch (in_ctx.moveType) {
 		case cColony.moveTypes.FIXED_COL :
 			return st.rowsAngle;
+		case cColony.moveTypes.H_U :
+		case cColony.moveTypes.H_D :
 		case cColony.moveTypes.FIXED_ROW :
 			if (in_ctx.movableRange) {
 				return Math.abs(in_ctx.movableRange.min + in_ctx.movableRange.max);
 			}
 			return Math.abs(st.colsDelta);
+		case cColony.moveTypes.V_R :
+		case cColony.moveTypes.V_L :
+			if (in_ctx.movableRange) {
+				return Math.abs(in_ctx.movableRange.min + in_ctx.movableRange.max);
+			}
+			return Math.abs(st.colsDelta / 2);
 		default :
 			throw new Error('unsupported moveType');
 		}
 	}
 	moveTypeToResult(in_ctx) {
-		const st = this.currPiecesCache.structure;
 		const notch = this.moveTypeToNotch(in_ctx);
 		const last = snapToNotch(in_ctx.currAmount, notch);
-		let type, delta;
+		const delta = Math.round(last / notch);
+		let type;
 		switch (in_ctx.moveType) {
 		case cColony.moveTypes.FIXED_COL :
 			type = 'fixed-col-rotate';
-			delta = Math.round(last / notch);
 			break;
 		case cColony.moveTypes.FIXED_ROW :
 			type = 'fixed-row-slide';
-			delta = Math.round(last / st.colsDelta);
+			break;
+		case cColony.moveTypes.H_U :
+		case cColony.moveTypes.H_D :
+		case cColony.moveTypes.V_R :
+		case cColony.moveTypes.V_L :
+			type = 'diagonal-slide';
 			break;
 		default :
 			throw new Error('unsupported moveType');
@@ -1234,12 +1305,12 @@ export class cCylinderColony extends cColony {
 				}
 				break;
 			case cColony.moveTypes.FIXED_ROW :
-				pieces = this.affectedSlidePieces(piece, +1);
+				pieces = this.affectedSlidePieces(piece, in_moveType, +1);
 				amount = this.slidableDistance(pieces[pieces.length - 1], +1);
 				if (amount !== 0) {
 					return {pieces, amount};
 				}
-				pieces = this.affectedSlidePieces(piece, -1);
+				pieces = this.affectedSlidePieces(piece, in_moveType, -1); 
 				amount = this.slidableDistance(pieces[pieces.length - 1], -1);
 				if (amount !== 0) {
 					return {pieces, amount};
@@ -1881,8 +1952,6 @@ export class cTorusColony extends cColony {
 	}
 }
 
-import {cGridRule} from './grid-rule.js';
-
 class cPuzzleBehavior {
 	static #fnv1a32(in_text) {
 		let h = 0x811c9dc5;
@@ -1905,25 +1974,9 @@ class cPuzzleBehavior {
 	initialize() {
 		const cache = this.#colony.currPiecesCache;
 		if (!cache.initialized) {
-			const formatMap = new Map([
-				[cBaseStructure.halfShift.NONE, 'square'],
-				[cBaseStructure.halfShift.FIXED_COL, 'hexFlatTopped'],
-				[cBaseStructure.halfShift.FIXED_ROW, 'hexPointyTopped']
-			]);
-			cache.rule = new cGridRule(
-				formatMap.get(cache.structure.halfShift),
-				{
-					row : cache.structure.rows,
-					col : cache.structure.cols
-				},
-				{
-					row : false,
-					col : (cache.structure instanceof cCylinderStructure)
-				}
-			);
 			const table = this.#colony.getColorTable();
 			cache.canonicalSet = new Set(
-				cache.rule.canonicalTable(table).map(in_table => cPuzzleBehavior.#fnv1a32(JSON.stringify(in_table)))
+				this.#colony.rule.canonicalTable(table).map(in_table => cPuzzleBehavior.#fnv1a32(JSON.stringify(in_table)))
 			);
 			cache.completeCallback = null;
 			cache.operationCount = 0;
