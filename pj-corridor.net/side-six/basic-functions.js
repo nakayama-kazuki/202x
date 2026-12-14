@@ -1816,12 +1816,10 @@ export class cSphericalWorld {
 	intersectNegative(in_ndc, in_layer = 0) {
 		return this.#intersectObjects(in_ndc, false, in_layer);
 	}
-	interruptedObjects(in_target, in_objects) {
-		const from = this.getCameraPos();
-		const to = in_target.getWorldPosition(new THREE.Vector3());
-		const direction = to.clone().sub(from);
-		const raycaster = new THREE.Raycaster(from, direction.clone().normalize(), 0, direction.length());
-		const intersects = raycaster.intersectObjects(in_objects, false);
+	interruptedObjects(in_target, in_posFrom = this.getCameraPos()) {
+		const direction = in_target.getWorldPosition(new THREE.Vector3()).sub(in_posFrom);
+		const raycaster = new THREE.Raycaster(in_posFrom, direction.clone().normalize(), 0, direction.length());
+		const intersects = raycaster.intersectObjects([...this.#userObjects], true);
 		const objectArr = [];
 		for (const hit of intersects) {
 			if (hit.object === in_target) {
