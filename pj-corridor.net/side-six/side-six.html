@@ -224,6 +224,7 @@ const PUZZLE_DB = [
 					[B,B,Y,B,B],
 					[B,B,Y,B,B],
 					[B,B,Y,B,B],
+					[B,B,Y,B,B],
 					[Y,Y,Y,Y,Y],
 					[B,B,Y,B,B],
 					[B,B,Y,B,N],
@@ -253,6 +254,16 @@ const PUZZLE_DB = [
 			{
 				format : 'square',
 				table : [
+					[O,R],
+					[O,R],
+					[O,R],
+					[O,R],
+					[O,N]
+				]
+			},
+			{
+				format : 'square',
+				table : [
 					[O,O],
 					[R,R],
 					[W,W],
@@ -269,31 +280,22 @@ const PUZZLE_DB = [
 					[W,W,W],
 					[Y,Y,Y],
 					[B,B,B],
-					[G,G,N]
-				]
-			},
-			{
-				format : 'square',
-				table : [
-					[O,O,O],
-					[R,R,R],
-					[W,W,W],
-					[Y,Y,Y],
-					[B,B,B],
 					[G,G,G],
-					[S,S,N]
+					[S,S,S],
+					[L,L,N]
 				]
 			},
 			{
-				format : 'square',
+				format : 'hexFlatTopped',
 				table : [
-					[O,O,O,O],
-					[R,R,R,R],
-					[W,W,W,W],
-					[Y,Y,Y,Y],
-					[B,B,B,B],
-					[G,G,G,G],
-					[S,S,S,N]
+					[O,O,N],
+					[R,R,O],
+					[W,W,R],
+					[Y,Y,W],
+					[B,B,Y],
+					[G,G,B],
+					[S,S,G],
+					[L,L,S]
 				]
 			},
 			{
@@ -308,20 +310,27 @@ const PUZZLE_DB = [
 					[S,S,S,S],
 					[L,L,L,N]
 				]
-			},
+			}
+		]
+	},
+	{
+		type : 'picture',
+		desc : 'puzzle using square',
+		levels : [
 			{
 				format : 'square',
 				table : [
-					[O,O,O,O,O],
-					[R,R,R,R,R],
-					[W,W,W,W,W],
-					[Y,Y,Y,Y,Y],
-					[B,B,B,B,B],
-					[G,G,G,G,G],
-					[S,S,S,S,S],
-					[L,L,L,L,N]
+					[R,O,O,O,O,O,O,O],
+					[R,O,R,R,R,R,R,O],
+					[R,O,R,O,O,O,R,O],
+					[R,O,R,O,N,O,R,O],
+					[R,O,R,O,R,O,R,O],
+					[R,O,R,O,R,O,R,O],
+					[R,O,R,R,R,O,R,O],
+					[R,O,O,O,O,O,R,O],
+					[R,R,R,R,R,R,R,O]
 				]
-			}
+			},
 		]
 	}
 ];
@@ -615,6 +624,9 @@ SOUND.ERROR.then(in_decompress => {
 });
 
 function shuffle(in_count) {
+	if (!gColony.uiDisable()) {
+		return;
+	}
 	const randomAnimation = (in_remaining_count) => {
 		let overTheTop = false;
 		const callback = (in_ratio) => {
@@ -633,11 +645,10 @@ function shuffle(in_count) {
 				gColony.uiEnable();
 			}
 		};
-		const progress = gColony.makeRandomAnimationProgress(callback);
+		const progress = gColony.makeRandomAnimationProgress(callback, getMovable());
 		gWorld.addAnimationHook(progress);
 	};
 	gColony.registerCompleteCallback(complete);
-	gColony.uiDisable();
 	gWorld.startRotation(VEC3().random().multiplyScalar(0.05));
 	(randomAnimation)(in_count);
 }
@@ -884,6 +895,41 @@ const knock = nonReentrantAsync(async () => {
 	await gWorld.motionKnock();
 });
 
+function getMovable() {
+	const st = gColony.currPiecesCache.structure;
+	switch (st.halfShift) {
+	case cCylinderStructure.halfShift.NONE :
+		return new Map([
+			[gColonyClass.moveTypes.V, true],
+			[gColonyClass.moveTypes.H, true],
+			[gColonyClass.moveTypes.V_L, false],
+			[gColonyClass.moveTypes.V_R, false],
+			[gColonyClass.moveTypes.H_U, false],
+			[gColonyClass.moveTypes.H_D, false]
+		]);
+	case cCylinderStructure.halfShift.FIXED_COL :
+		return new Map([
+			[gColonyClass.moveTypes.V, true],
+			[gColonyClass.moveTypes.H, false],
+			[gColonyClass.moveTypes.V_L, false],
+			[gColonyClass.moveTypes.V_R, false],
+			[gColonyClass.moveTypes.H_U, true],
+			[gColonyClass.moveTypes.H_D, true]
+		]);
+	case cCylinderStructure.halfShift.FIXED_ROW :
+		return new Map([
+			[gColonyClass.moveTypes.V, false],
+			[gColonyClass.moveTypes.H, true],
+			[gColonyClass.moveTypes.V_L, true],
+			[gColonyClass.moveTypes.V_R, true],
+			[gColonyClass.moveTypes.H_U, false],
+			[gColonyClass.moveTypes.H_D, false]
+		]);
+	default :
+		throw new Error('unsupported halfShift');
+	}
+}
+
 const notifyDelta = (() => {
 	const RC = gColonyClass.uiSetDeltaPositionRC;
 	return in_ndc => {
@@ -891,10 +937,7 @@ const notifyDelta = (() => {
 		if (intersects.length === 0) {
 			return;
 		}
-		const movable = new Map([
-			[gColonyClass.moveTypes.FIXED_COL, true],
-			[gColonyClass.moveTypes.FIXED_ROW, true]
-		]);
+		const movable = getMovable();
 		const result = gColony.uiNotifyDeltaPosition(intersects[0].object, intersects[0].point, ndcToAbs(in_ndc), movable);
 		if (result === RC.UNMOVABLE) {
 			knock();

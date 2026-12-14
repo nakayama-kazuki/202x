@@ -640,6 +640,9 @@ SOUND.ERROR.then(in_decompress => {
 });
 
 function shuffle(in_count) {
+	if (!gColony.uiDisable()) {
+		return;
+	}
 	const randomAnimation = (in_remaining_count) => {
 		let overTheTop = false;
 		const callback = (in_ratio) => {
@@ -658,11 +661,10 @@ function shuffle(in_count) {
 				gColony.uiEnable();
 			}
 		};
-		const progress = gColony.makeRandomAnimationProgress(callback);
+		const progress = gColony.makeRandomAnimationProgress(callback, getMovable());
 		gWorld.addAnimationHook(progress);
 	};
 	gColony.registerCompleteCallback(complete);
-	gColony.uiDisable();
 	gWorld.startRotation(VEC3().random().multiplyScalar(0.05));
 	(randomAnimation)(in_count);
 }
@@ -909,6 +911,17 @@ const knock = nonReentrantAsync(async () => {
 	await gWorld.motionKnock();
 });
 
+function getMovable() {
+	return new Map([
+		[gColonyClass.moveTypes.V, true],
+		[gColonyClass.moveTypes.H, true],
+		[gColonyClass.moveTypes.V_L, false],
+		[gColonyClass.moveTypes.V_R, false],
+		[gColonyClass.moveTypes.H_U, false],
+		[gColonyClass.moveTypes.H_D, false]
+	]);
+}
+
 const notifyDelta = (() => {
 	const RC = gColonyClass.uiSetDeltaPositionRC;
 	return in_ndc => {
@@ -916,10 +929,7 @@ const notifyDelta = (() => {
 		if (intersects.length === 0) {
 			return;
 		}
-		const movable = new Map([
-			[gColonyClass.moveTypes.FIXED_COL, true],
-			[gColonyClass.moveTypes.FIXED_ROW, true]
-		]);
+		const movable = getMovable();
 		const result = gColony.uiNotifyDeltaPosition(intersects[0].object, intersects[0].point, ndcToAbs(in_ndc), movable);
 		if (result === RC.UNMOVABLE) {
 			knock();

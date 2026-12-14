@@ -960,15 +960,10 @@ class cColony extends THREE.Object3D {
 	uiDisable() {
 		if (this.#uiSession.state !== cColony.#uiStates.ENABLED) {
 			console.log('state is not ENABLED');
-			return;
+			return false;
 		}
 		this.#transition('disable');
-	}
-	#uiInitSession() {
-		if (this.#uiSession.ctx.group) {
-			this.#releaseAnimationGroup(this.#uiSession.ctx.group);
-		}
-		this.#uiSession.ctx = {};
+		return true;
 	}
 	uiSetInitPosition(in_posV3, in_posV2) {
 		if (this.#uiSession.state !== cColony.#uiStates.ENABLED) {
@@ -1062,7 +1057,7 @@ class cColony extends THREE.Object3D {
 	}
 	uiRelease(in_ending_callback) {
 		if (this.#uiSession.state === cColony.#uiStates.DRAGGING) {
-			this.#uiInitSession();
+			this.#uiSession.ctx = {};
 			this.#transition('release');
 			return null;
 		}
@@ -1083,7 +1078,7 @@ class cColony extends THREE.Object3D {
 			} else {
 				changed = {type, delta, piece};
 			}
-			this.#uiInitSession();
+			this.#uiSession.ctx = {};
 			this.#transition('stop');
 			(in_ending_callback)(changed);
 		});
@@ -1282,6 +1277,26 @@ export class cCylinderColony extends cColony {
 				cCylinderColony.#bobPosition(in_group, in_amount, Math.abs(st.colsDelta));
 			}
 			break;
+		case cColony.moveTypes.H_U :
+			in_group.position.x = in_amount;
+			in_group.rotation.x = -st.rowsAngle / 2 * in_amount / st.colsDelta;
+			cCylinderColony.#bobPosition(in_group, in_amount, Math.abs(st.colsDelta));
+			break;
+		case cColony.moveTypes.H_D :
+			in_group.position.x = in_amount;
+			in_group.rotation.x = +st.rowsAngle / 2 * in_amount / st.colsDelta;
+			cCylinderColony.#bobPosition(in_group, in_amount, Math.abs(st.colsDelta));
+			break;
+		case cColony.moveTypes.V_R :
+			in_group.position.x = in_amount;
+			in_group.rotation.x = st.rowsAngle * in_amount / (st.colsDelta / 2);
+			cCylinderColony.#bobPosition(in_group, in_amount, Math.abs(st.colsDelta / 2));
+			break;
+		case cColony.moveTypes.V_L :
+			in_group.position.x = -in_amount;
+			in_group.rotation.x = st.rowsAngle * in_amount / (st.colsDelta / 2);
+			cCylinderColony.#bobPosition(in_group, in_amount, Math.abs(st.colsDelta / 2));
+			break;
 		default :
 			throw new Error('unsupported moveType');
 		}
@@ -1304,14 +1319,18 @@ export class cCylinderColony extends cColony {
 					return {pieces, amount};
 				}
 				break;
+			case cColony.moveTypes.H_U :
+			case cColony.moveTypes.H_D :
+			case cColony.moveTypes.V_R :
+			case cColony.moveTypes.V_L :
 			case cColony.moveTypes.FIXED_ROW :
 				pieces = this.affectedSlidePieces(piece, in_moveType, +1);
-				amount = this.slidableDistance(pieces[pieces.length - 1], +1);
+				amount = this.slidableDistance(pieces[pieces.length - 1], in_moveType, +1);
 				if (amount !== 0) {
 					return {pieces, amount};
 				}
-				pieces = this.affectedSlidePieces(piece, in_moveType, -1); 
-				amount = this.slidableDistance(pieces[pieces.length - 1], -1);
+				pieces = this.affectedSlidePieces(piece, in_moveType, -1);
+				amount = this.slidableDistance(pieces[pieces.length - 1], in_moveType, -1);
 				if (amount !== 0) {
 					return {pieces, amount};
 				}
@@ -1998,21 +2017,22 @@ class cPuzzleBehavior {
 	onRelease(in_ending_callback, in_changed) {
 		const cache = this.#colony.currPiecesCache;
 		(in_ending_callback)(in_changed);
-		if (cache.shuffled) {
+		if (cache.shuffled && in_changed) {
 			cache.operationCount++;
 			if (cache.completeCallback && this.isComplete()) {
 				(cache.completeCallback)(cache.operationCount);
 			}
 		}
 	}
-	makeRandomAnimationProgress(in_callback) {
+	makeRandomAnimationProgress(in_callback, in_movable) {
 		const cache = this.#colony.currPiecesCache;
-		let moveType;
-		if (cache.lastRandomMoveType === cColony.moveTypes.FIXED_COL) {
-			moveType = cColony.moveTypes.FIXED_ROW;
-		} else {
-			moveType = cColony.moveTypes.FIXED_COL;
+		const moveTypeArr = [];
+		for (const [moveType, movable] of in_movable) {
+			if (movable && moveType !== cache.lastRandomMoveType) {
+				moveTypeArr.push(moveType);
+			}
 		}
+		const moveType = moveTypeArr[arrRand]();
 		const {pieces, amount} = this.#colony.randomMoveTarget(moveType);
 		const group = this.#colony.setupAnimationGroup(pieces);
 		cache.lastRandomMoveType = moveType;

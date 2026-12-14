@@ -1089,58 +1089,24 @@ class cGameController {
 		let table = in_colony.getColorTable();
 		return table.map(in_row => in_row.map(in_cell => reverse[in_cell]));
 	}
-	async moveViewTo(in_piece, in_colony, in_world, in_effect = {transparent : false, delay : -1}) {
+	async moveViewTo(in_piece, in_world) {
 		const normal = getShellNormal(in_piece);
 		const cameraPos = in_world.getCameraPos();
 		const vec3 = normal.clone().normalize().multiplyScalar(cameraPos.length());
-		await in_world.motionViewFrom(vec3, 500);
-		if (!in_effect.transparent) {
-			return () => {};
+		const notch = Math.PI / 6;
+		const axis = VEC3(0, 1, 0).cross(vec3).normalize();
+		if (axis.lengthSq() === 0) {
+			axis.set(1, 0, 0);
 		}
-		const objectArr = in_world.interruptedObjects(in_piece, in_colony.children);
-		const transparentSet = new Set();
-		for (const piece of objectArr) {
-			const alignedArr = in_colony.alignedPieces(piece, true, false, 1);
-			alignedArr.forEach(in_target => transparentSet.add(in_target));
-		}
-		const restoredArr = [];
-		for (const piece of transparentSet) {
-			const materials = piece.material;
-			piece.material = materials.map(in_material => {
-				const material = in_material.clone();
-				material.transparent = true;
-				material.depthWrite = false;
-				return material;
-			});
-			restoredArr.push({piece, materials});
-		}
-		const fadeAnimation = (in_from, in_to) => {
-			if (restoredArr.length === 0) {
-				return Promise.resolve();
+		const count = Math.round(Math.PI * 2 / notch);
+		for (let i = 0; i < count; i++) {
+			const candidate = vec3.clone().applyAxisAngle(axis, notch * i);
+			if (in_world.interruptedObjects(in_piece, candidate).length === 0) {
+				await in_world.motionViewFrom(candidate, 500);
+				return;
 			}
-			const ease = new cEase(in_from, in_to, in_effect.delay);
-			return new Promise(in_resolve => {
-				const hook = () => {
-					const opacity = ease.currentEasingOut();
-					restoredArr.forEach(in_item => {
-						in_item.piece.material.forEach(in_material => in_material.opacity = opacity);
-					});
-					if (opacity === in_to) {
-						in_world.removeAnimationHook(hook);
-						(in_resolve)();
-					}
-				};
-				in_world.addAnimationHook(hook);
-			});
-		};
-		await fadeAnimation(1, 0);
-		return async () => {
-			await fadeAnimation(0, 1);
-			restoredArr.forEach(in_item => {
-				in_item.piece.material.forEach(in_material => in_material.dispose());
-				in_item.piece.material = in_item.materials;
-			});
-		};
+		}
+		console.log('no unobstructed viewpoint found');
 	}
 	async #playLastAction(in_reversi, in_colony, in_world) {
 		const rotateColony = (in_moveType, in_index, in_delta) => {
@@ -1161,10 +1127,9 @@ class cGameController {
 		switch (last.action) {
 		case 'choose-item' :
 			const piece = in_colony.locationToPiece(last.row, last.col);
-			const rollback = await this.moveViewTo(piece, in_colony, in_world, {transparent : true, delay : 250});
+			await this.moveViewTo(piece, in_world); 
 			// choose
 			setShellColor(piece, this.#mapping[last.who]);
-			await rollback();
 			await this.reversiToColonyDynamic(in_reversi, in_colony, in_world);
 			break;
 		case 'fixed-col-rotate' :
@@ -1496,8 +1461,7 @@ async function updateLevel() {
 			const last = gReversi.getLast({who : pcIndex, action : 'choose-item'});
 			if (last) {
 				const piece = gColony.locationToPiece(last.row, last.col);
-				const rollback = await gController.moveViewTo(piece, gColony, gWorld);
-				await rollback();
+				await gController.moveViewTo(piece, gWorld);
 			}
 			if (!gReversi.flippable(in_player)) {
 				gFigure.longSpeak('I can rotate cylinder.');
