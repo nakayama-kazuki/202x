@@ -1831,7 +1831,11 @@ const notifyDelta = (() => {
 		}
 		const movable = new Map([
 			[gColonyClass.moveTypes.FIXED_COL, gReversi.rotatableFixedCol()],
-			[gColonyClass.moveTypes.FIXED_ROW, false]
+			[gColonyClass.moveTypes.FIXED_ROW, false],
+			[gColonyClass.moveTypes.V_L, false],
+			[gColonyClass.moveTypes.V_R, false],
+			[gColonyClass.moveTypes.H_U, false],
+			[gColonyClass.moveTypes.H_D, false]
 		]);
 		const result = gColony.uiNotifyDeltaPosition(intersects[0].object, intersects[0].point, ndcToAbs(in_ndc), movable);
 		if (result === RC.UNMOVABLE) {

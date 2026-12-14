@@ -183,7 +183,8 @@ const LIME = 0x55CC55, L = LIME;
 const edgeMaterial = new THREE.MeshLambertMaterial({color : BGCOLOR});
 
 const COLONY_SIZE = 400;
-const LABEL_LV = 'lv.';
+
+const N = null;
 
 const PUZZLE_DB = [
 	{
@@ -265,20 +266,31 @@ const PUZZLE_DB = [
 		]
 	},
 	{
-		type : 'Full-Color',
+		type : 'Colors',
 		desc : 'puzzle using square',
 		levels : [
 			{
 				format : 'square',
 				table : [
-					[O,R,W,Y,B,G,S,L],
-					[O,R,W,Y,B,G,S,L],
-					[O,R,W,Y,B,G,S,L],
-					[O,R,W,Y,B,G,S,L],
-					[O,R,W,Y,B,G,S,L],
-					[O,R,W,Y,B,G,S,L],
-					[O,R,W,Y,B,G,S,L],
-					[O,R,W,Y,B,G,S,L]
+					[B,B,B,B,W,W,W,W,R,R,R,R],
+					[B,B,B,B,W,W,W,W,R,R,R,R],
+					[B,B,B,B,W,W,W,W,R,R,R,R],
+					[B,B,B,B,W,W,W,W,R,R,R,R],
+					[B,B,B,B,W,W,W,W,R,R,R,R],
+					[B,B,B,B,W,W,W,W,R,R,R,R]
+				]
+			},
+			{
+				format : 'square',
+				table : [
+					[B,B,O,O,W,W,Y,Y,R,R,L,L,G,G,S,S],
+					[B,B,O,O,W,W,Y,Y,R,R,L,L,G,G,S,S],
+					[B,B,O,O,W,W,Y,Y,R,R,L,L,G,G,S,S],
+					[B,B,O,O,W,W,Y,Y,R,R,L,L,G,G,S,S],
+					[B,B,O,O,W,W,Y,Y,R,R,L,L,G,G,S,S],
+					[B,B,O,O,W,W,Y,Y,R,R,L,L,G,G,S,S],
+					[B,B,O,O,W,W,Y,Y,R,R,L,L,G,G,S,S],
+					[B,B,O,O,W,W,Y,Y,R,R,L,L,G,G,S,S]
 				]
 			}
 		]
@@ -381,7 +393,10 @@ const gMeshLevelMap = ((in_diameter) => {
 				pieces.push(piece);
 			}
 		}
-		const stage = LABEL_LV + (in_ix + 1);
+		const colorSet = new Set(in_level.table.flat());
+		colorSet.delete(N);
+		const type = in_level.format.startsWith('hex') ? 'hex' : in_level.format;
+		const stage = type + '-' + pieces.length + '-' + colorSet.size;
 		map.set(stage, {
 			format : in_level.format,
 			structure : st,
@@ -733,6 +748,33 @@ function uiRights() {
 	startDialog(dialog);
 }
 
+function uiOverview() {
+	const duration = {
+		c2o : 500,
+		camera : 1000,
+		wait : 3000,
+		o2c : 500
+	};
+	if (!gColony.uiDisable()) {
+		return;
+	}
+	// makeSwitchViewProgress() internally disables UI
+	gColony.uiEnable();
+	const hook = gColony.makeSwitchViewProgress(true, duration.c2o, () => {
+		gWorld.removeAnimationHook(hook);
+		gWorld.motionViewFrom(VEC3(0, 1, 0), duration.camera);
+		setTimeout(() => {
+			const hook = gColony.makeSwitchViewProgress(false, duration.o2c, () => {
+				gWorld.removeAnimationHook(hook);
+			});
+			gWorld.addAnimationHook(hook);
+		}, duration.wait);
+	});
+	if (hook) {
+		gWorld.addAnimationHook(hook);
+	}
+}
+
 function prevLevel(in_sound = true) {
 	if (in_sound) {
 		SE_BEEP.play();
@@ -792,6 +834,10 @@ function nextLevel(in_sound = true) {
 	{
 		text : 'shuffle x10',
 		func : shuffle10
+	},
+	{
+		text : 'overview',
+		func : uiOverview
 	},
 	{
 		text : 'help',

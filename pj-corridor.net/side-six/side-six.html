@@ -183,7 +183,6 @@ const LIME = 0x55CC55, L = LIME;
 const edgeMaterial = new THREE.MeshLambertMaterial({color : BGCOLOR});
 
 const COLONY_SIZE = 400;
-const LABEL_LV = 'lv.';
 
 const N = null;
 
@@ -225,9 +224,10 @@ const PUZZLE_DB = [
 					[B,B,Y,B,B],
 					[B,B,Y,B,B],
 					[B,B,Y,B,B],
+					[B,B,Y,B,B],
 					[Y,Y,Y,Y,Y],
 					[B,B,Y,B,B],
-					[B,B,Y,B,N],
+					[B,B,Y,B,N]
 				]
 			},
 			{
@@ -252,24 +252,16 @@ const PUZZLE_DB = [
 		desc : 'puzzle using square',
 		levels : [
 			{
-				format : 'square',
+				format : 'hexFlatTopped',
 				table : [
-					[O,R],
-					[O,R],
-					[O,R],
-					[O,R],
-					[O,N]
-				]
-			},
-			{
-				format : 'square',
-				table : [
-					[O,O],
-					[R,R],
-					[W,W],
-					[Y,Y],
-					[B,B],
-					[G,N]
+					[W,R,R],
+					[R,R,N],
+					[O,O,R],
+					[O,O,O],
+					[O,Y,Y],
+					[Y,Y,Y],
+					[W,W,Y],
+					[W,W,W]
 				]
 			},
 			{
@@ -320,17 +312,33 @@ const PUZZLE_DB = [
 			{
 				format : 'square',
 				table : [
-					[R,O,O,O,O,O,O,O],
-					[R,O,R,R,R,R,R,O],
-					[R,O,R,O,O,O,R,O],
-					[R,O,R,O,N,O,R,O],
-					[R,O,R,O,R,O,R,O],
-					[R,O,R,O,R,O,R,O],
-					[R,O,R,R,R,O,R,O],
-					[R,O,O,O,O,O,R,O],
-					[R,R,R,R,R,R,R,O]
+					[N,W,W,W,W,W],
+					[R,W,R,R,R,W],
+					[R,W,R,W,R,W],
+					[R,W,R,W,R,W],
+					[R,W,R,W,R,W],
+					[R,W,R,W,R,W],
+					[R,W,R,W,R,W],
+					[R,W,R,W,R,W],
+					[R,W,W,W,R,W],
+					[R,R,R,R,R,W]
 				]
 			},
+			{
+				format : 'hexFlatTopped',
+				table : [
+					[W,W,W,S,W,W,W],
+					[W,S,S,B,S,S,W],
+					[W,S,B,N,B,S,W],
+					[W,S,B,B,B,S,W],
+					[W,W,S,S,S,W,W],
+					[W,L,W,G,W,L,W],
+					[L,G,L,G,L,G,L],
+					[W,W,G,G,G,W,W],
+					[W,W,W,G,W,W,W],
+					[W,W,W,W,W,W,W]
+				]
+			}
 		]
 	}
 ];
@@ -358,8 +366,8 @@ const gMeshLevelMap = ((in_diameter) => {
 		}],
 		['square', {
 			factory : allSharedSquareFactory,
-			rowRatio : 1,
-			colRatio : 1,
+			rowRatio : 0.95,
+			colRatio : 0.95,
 			marginRow : (in_size, in_margin) => 0,
 			marginCol : (in_size, in_margin) => in_margin,
 			halfShift : cCylinderStructure.halfShift.NONE
@@ -367,7 +375,7 @@ const gMeshLevelMap = ((in_diameter) => {
 	]);
 	const conf = {
 		rZoom : 1.2,
-		mWeight : 0.15,
+		mWeight : 0.1,
 		tWeight : 0.3
 	};
 	const levelArr = (in_type => {
@@ -423,7 +431,10 @@ const gMeshLevelMap = ((in_diameter) => {
 				pieces.push(piece);
 			}
 		}
-		const stage = LABEL_LV + (in_ix + 1);
+		const colorSet = new Set(in_level.table.flat());
+		colorSet.delete(N);
+		const type = in_level.format.startsWith('hex') ? 'hex' : in_level.format;
+		const stage = type + '-' + pieces.length + '-' + colorSet.size;
 		map.set(stage, {
 			format : in_level.format,
 			structure : st,
@@ -687,7 +698,7 @@ function uiHelp() {
 		verLabel.addEventListener('mousedown', in_e => in_e.stopPropagation());
 		verLabel.addEventListener('touchstart', in_e => in_e.stopPropagation());
 	}).catch(in_err => {
-	    console.error(in_err);
+		console.error(in_err);
 		verLabel.innerHTML = 'version : unknown';
 	});
 	startDialog(dialog);
@@ -715,6 +726,33 @@ function uiRights() {
 		dialog.innerHTML += in_fragment;
 	});
 	startDialog(dialog);
+}
+
+function uiOverview() {
+	const duration = {
+		c2o : 500,
+		camera : 1000,
+		wait : 3000,
+		o2c : 500
+	};
+	if (!gColony.uiDisable()) {
+		return;
+	}
+	// makeSwitchViewProgress() internally disables UI
+	gColony.uiEnable();
+	const hook = gColony.makeSwitchViewProgress(true, duration.c2o, () => {
+		gWorld.removeAnimationHook(hook);
+		gWorld.motionViewFrom(VEC3(0, 1, 0), duration.camera);
+		setTimeout(() => {
+			const hook = gColony.makeSwitchViewProgress(false, duration.o2c, () => {
+				gWorld.removeAnimationHook(hook);
+			});
+			gWorld.addAnimationHook(hook);
+		}, duration.wait);
+	});
+	if (hook) {
+		gWorld.addAnimationHook(hook);
+	}
 }
 
 function prevLevel(in_sound = true) {
@@ -776,6 +814,10 @@ function nextLevel(in_sound = true) {
 	{
 		text : 'shuffle x10',
 		func : shuffle10
+	},
+	{
+		text : 'overview',
+		func : uiOverview
 	},
 	{
 		text : 'help',
