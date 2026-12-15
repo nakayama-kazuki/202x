@@ -893,14 +893,7 @@ SOUND.RELEASE.then(in_decompress => {
 
 let gInitialRotating = false;
 
-function uiIsOperatable() {
-	return gColony.isNormalView && !gInitialRotating;
-}
-
 function uiOverview() {
-	if (!uiIsOperatable()) {
-		return;
-	}
 	const duration = {
 		c2o : 500,
 		camera : 1000,
@@ -911,13 +904,17 @@ function uiOverview() {
 		gWorld.removeAnimationHook(hook);
 		gWorld.motionViewFrom(VEC3(0, 1, 0), duration.camera);
 	});
-	gWorld.addAnimationHook(hook);
-	setTimeout(() => {
-		const hook = gColony.makeSwitchViewProgress(false, duration.o2c, () => {
-			gWorld.removeAnimationHook(hook);
-		});
+	if (hook) {
 		gWorld.addAnimationHook(hook);
-	}, duration.wait);
+		setTimeout(() => {
+			const hook = gColony.makeSwitchViewProgress(false, duration.o2c, () => {
+				gWorld.removeAnimationHook(hook);
+			});
+			if (hook) {
+				gWorld.addAnimationHook(hook);
+			}
+		}, duration.wait);
+	}
 }
 
 function uiHelp() {
@@ -1474,7 +1471,7 @@ async function chooseHere(in_ev) {
 	};
 	for (let [eventName, handler] of Object.entries(handlers)) {
 		gWorld.canvas.addEventListener(eventName, in_ev => {
-			if (uiIsOperatable()) {
+			if (gColony.isNormalView && !gInitialRotating) {
 				(handler)(in_ev);
 			}
 		});

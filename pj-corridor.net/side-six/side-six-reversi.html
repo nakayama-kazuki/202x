@@ -1508,10 +1508,6 @@ SOUND.ERROR.then(in_decompress => {
 	SE_ERROR = new Audio('data:audio/mpeg;base64,' + in_decompress);
 });
 
-function uiIsOperatable() {
-	return gColony.isNormalView && gController?.enableHandler;
-}
-
 async function uiUndo() {
 	if (await gController.pcUndo(gReversi, gColony, gWorld)) {
 		updateChart();
@@ -1522,9 +1518,6 @@ async function uiUndo() {
 }
 
 function uiOverview() {
-	if (!uiIsOperatable()) {
-		return;
-	}
 	const duration = {
 		c2o : 500,
 		camera : 1000,
@@ -1535,13 +1528,17 @@ function uiOverview() {
 		gWorld.removeAnimationHook(hook);
 		gWorld.motionViewFrom(VEC3(0, 1, 0), duration.camera);
 	});
-	gWorld.addAnimationHook(hook);
-	setTimeout(() => {
-		const hook = gColony.makeSwitchViewProgress(false, duration.o2c, () => {
-			gWorld.removeAnimationHook(hook);
-		});
+	if (hook) {
 		gWorld.addAnimationHook(hook);
-	}, duration.wait);
+		setTimeout(() => {
+			const hook = gColony.makeSwitchViewProgress(false, duration.o2c, () => {
+				gWorld.removeAnimationHook(hook);
+			});
+			if (hook) {
+				gWorld.addAnimationHook(hook);
+			}
+		}, duration.wait);
+	}
 }
 
 function uiHelp() {
@@ -1981,7 +1978,7 @@ async function chooseHere(in_ev) {
 	};
 	for (let [eventName, handler] of Object.entries(handlers)) {
 		gWorld.canvas.addEventListener(eventName, in_ev => {
-			if (uiIsOperatable()) {
+			if (gColony.isNormalView && gController?.enableHandler) {
 				(handler)(in_ev);
 			}
 		});

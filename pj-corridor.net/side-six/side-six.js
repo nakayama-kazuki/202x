@@ -1375,7 +1375,7 @@ export class cCylinderColony extends cColony {
 	get #isPlaneView() {
 		return (this.#state === cCylinderColony.#views.PLANEVIEW);
 	}
-	makeSwitchViewProgress(in_c_to_o, in_duration, in_ending_callback) {
+	makeSwitchViewProgress(in_toOverview, in_duration, in_ending_callback) {
 		const init = {
 			amount : 0,
 			position : new Map(),
@@ -1391,9 +1391,11 @@ export class cCylinderColony extends cColony {
 			init.quaternion.set(in_child, in_child.quaternion.clone());
 		});
 		let endingProcess;
-		if (in_c_to_o) {
+		if (in_toOverview) {
 			if (this.#isCylinderView) {
-				this.uiDisable();
+				if (!this.uiDisable()) {
+					return;
+				}
 				this.#transition('toOverview');
 				const st = this.currPiecesCache.structure;
 				this.children.forEach(in_child => {
@@ -1418,8 +1420,8 @@ export class cCylinderColony extends cColony {
 				});
 				endingProcess = () => {
 					delete this.cache;
-					this.uiEnable();
 					this.#transition('toColonyView');
+					this.uiEnable();
 				};
 			} else {
 				// do nothing
@@ -1824,7 +1826,6 @@ export class cTorusColony extends cColony {
 		const action = in_toOverview ? 'toPlaneView' : 'toTorusView';
 		if (in_toOverview) {
 			this.#setupCylinderMorph();
-			this.uiDisable();
 		} else {
 			this.children.forEach(in_piece => {
 				const data = this.restore.get(in_piece);
@@ -1944,6 +1945,9 @@ export class cTorusColony extends cColony {
 		let func1st, func2nd;
 		if (in_toOverview) {
 			if (this.#isTorusView) {
+				if (!this.uiDisable()) {
+					return;
+				}
 				func1st = this.#makeTorusProgress;
 				func2nd = this.#makePlaneProgress;
 			} else {

@@ -735,11 +735,6 @@ function uiOverview() {
 		wait : 3000,
 		o2c : 500
 	};
-	if (!gColony.uiDisable()) {
-		return;
-	}
-	// makeSwitchViewProgress() internally disables UI
-	gColony.uiEnable();
 	const hook = gColony.makeSwitchViewProgress(true, duration.c2o, () => {
 		gWorld.removeAnimationHook(hook);
 		gWorld.motionViewFrom(VEC3(0, 1, 0), duration.camera);
@@ -747,7 +742,9 @@ function uiOverview() {
 			const hook = gColony.makeSwitchViewProgress(false, duration.o2c, () => {
 				gWorld.removeAnimationHook(hook);
 			});
-			gWorld.addAnimationHook(hook);
+			if (hook) {
+				gWorld.addAnimationHook(hook);
+			}
 		}, duration.wait);
 	});
 	if (hook) {
@@ -1094,7 +1091,11 @@ function chooseHere(in_ev) {
 		'mouseup' : stop
 	};
 	for (let [eventName, handler] of Object.entries(handlers)) {
-		gWorld.canvas.addEventListener(eventName, handler);
+		gWorld.canvas.addEventListener(eventName, in_ev => {
+			if (gColony.isNormalView) {
+				(handler)(in_ev);
+			}
+		});
 	}
 })();
 
