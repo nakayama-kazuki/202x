@@ -7,8 +7,8 @@
 <script type='importmap'>
 {
 	"imports" : {
-		"three" : "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.min.js",
-		"utils" : "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/utils/BufferGeometryUtils.js",
+		"three" : "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+		"utils" : "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/utils/BufferGeometryUtils.js",
 		"basic" : "./basic-functions.js",
 		"side6" : "./side-six.js",
 		"rever" : "./reversi.js",
@@ -1509,7 +1509,7 @@ SOUND.ERROR.then(in_decompress => {
 });
 
 function uiIsOperatable() {
-	return gColony.isOperatable && gController?.enableHandler;
+	return gColony.isNormalView && gController?.enableHandler;
 }
 
 async function uiUndo() {

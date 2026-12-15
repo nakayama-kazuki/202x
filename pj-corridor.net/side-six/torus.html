@@ -7,8 +7,8 @@
 <script type='importmap'>
 {
 	"imports" : {
-		"three" : "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.min.js",
-		"utils" : "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/utils/BufferGeometryUtils.js",
+		"three" : "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+		"utils" : "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/utils/BufferGeometryUtils.js",
 		"basic" : "./basic-functions.js",
 		"side6" : "./side-six.js",
 		"sound" : "./sound-effect.js"
@@ -566,6 +566,9 @@ function poloidalRotateTorus(in_structure, in_colony, in_deltaAngle) {
 }
 
 function poloidalRotateAnimation(in_angle, in_delay) {
+	if (!gColony.uiDisable()) {
+		return;
+	}
 	const st = gColony.currPiecesCache.structure;
 	const ease = new cEase(0, in_angle, in_delay);
 	let prevAngle = 0;
@@ -578,7 +581,6 @@ function poloidalRotateAnimation(in_angle, in_delay) {
 			gColony.uiEnable();
 		}
 	};
-	gColony.uiDisable();
 	gWorld.addAnimationHook(progress);
 }
 

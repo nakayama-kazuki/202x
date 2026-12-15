@@ -29,17 +29,17 @@ const TABLE = [
 ];
 
 
-//const testSetting = {edge : {row : true, col : true}, format : 'square'};
+const testSetting = {edge : {row : true, col : true}, format : 'square'};
 //const testSetting = {edge : {row : true, col : false}, format : 'square'};
 //const testSetting = {edge : {row : false, col : true}, format : 'square'};
 //const testSetting = {edge : {row : false, col : false}, format : 'square'};
 //const testSetting = {edge : {row : true, col : true}, format : 'hexFlatTopped'};
-const testSetting = {edge : {row : true, col : true}, format : 'hexPointyTopped'};
+//const testSetting = {edge : {row : true, col : true}, format : 'hexPointyTopped'};
 
 const game = new cReversi(TABLE, testSetting);
 
 let BATCHTEST = false;
-//BATCHTEST = true;
+BATCHTEST = true;
 
 if (BATCHTEST) {
 	console.time('_simulation');

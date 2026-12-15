@@ -7,8 +7,8 @@
 <script type='importmap'>
 {
 	"imports" : {
-		"three" : "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.min.js",
-		"utils" : "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/utils/BufferGeometryUtils.js",
+		"three" : "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+		"utils" : "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/utils/BufferGeometryUtils.js",
 		"basic" : "./basic-functions.js",
 		"side6" : "./side-six.js",
 		"sweep" : "./minesweeper.js",
@@ -894,7 +894,7 @@ SOUND.RELEASE.then(in_decompress => {
 let gInitialRotating = false;
 
 function uiIsOperatable() {
-	return gColony.isOperatable && !gInitialRotating;
+	return gColony.isNormalView && !gInitialRotating;
 }
 
 function uiOverview() {

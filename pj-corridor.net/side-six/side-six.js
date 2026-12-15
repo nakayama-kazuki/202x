@@ -1366,7 +1366,7 @@ export class cCylinderColony extends cColony {
 			throw new Error('invalid transition : ' + in_action);
 		}
 	}
-	get isOperatable() {
+	get isNormalView() {
 		return this.#isCylinderView;
 	}
 	get #isCylinderView() {
@@ -1706,7 +1706,7 @@ export class cTorusColony extends cColony {
 			throw new Error('invalid transition : ' + in_action);
 		}
 	}
-	get isOperatable() {
+	get isNormalView() {
 		return this.#isTorusView;
 	}
 	get #isTorusView() {
