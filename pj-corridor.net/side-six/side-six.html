@@ -302,6 +302,21 @@ const PUZZLE_DB = [
 					[S,S,S,S],
 					[L,L,L,N]
 				]
+			},
+			{
+				format : 'hexFlatTopped',
+				table : [
+					[W,R,R,R],
+					[R,R,N,R],
+					[O,O,R,R],
+					[O,O,O,O],
+					[O,O,O,Y],
+					[O,Y,Y,Y],
+					[Y,Y,Y,Y],
+					[W,W,Y,Y],
+					[W,W,W,W],
+					[W,W,W,R]
+				]
 			}
 		]
 	},
@@ -310,38 +325,42 @@ const PUZZLE_DB = [
 		desc : 'puzzle using square',
 		levels : [
 			{
+				format : 'hexFlatTopped',
+				table : [
+
+					[Y,L,G,N,G,L,Y],
+					[Y,L,G,G,G,L,Y],
+					[Y,Y,L,L,L,Y,Y],
+					[O,O,Y,Y,Y,O,O],
+					[R,R,O,O,O,R,R],
+					[R,O,O,Y,O,O,R],
+					[O,Y,Y,L,Y,Y,O],
+					[Y,L,L,G,L,L,Y]
+				]
+			},
+			{
 				format : 'square',
 				table : [
-					[N,W,W,W,W,W],
-					[R,W,R,R,R,W],
-					[R,W,R,W,R,W],
-					[R,W,R,W,R,W],
-					[R,W,R,W,R,W],
 					[R,W,R,W,R,W],
 					[R,W,R,W,R,W],
 					[R,W,R,W,R,W],
 					[R,W,W,W,R,W],
-					[R,R,R,R,R,W]
-				]
-			},
-			{
-				format : 'hexFlatTopped',
-				table : [
-					[W,W,W,S,W,W,W],
-					[W,S,S,B,S,S,W],
-					[W,S,B,N,B,S,W],
-					[W,S,B,B,B,S,W],
-					[W,W,S,S,S,W,W],
-					[W,L,W,G,W,L,W],
-					[L,G,L,G,L,G,L],
-					[W,W,G,G,G,W,W],
-					[W,W,W,G,W,W,W],
-					[W,W,W,W,W,W,W]
+					[R,R,R,R,R,W],
+					[W,W,W,W,W,W],
+					[N,W,R,R,R,W],
+					[R,W,R,W,R,W],
+					[R,W,R,W,R,W],
+					[R,W,R,W,R,W]
 				]
 			}
 		]
 	}
 ];
+
+
+
+
+
 
 let gTypeParamIsInvalid = false;
 
