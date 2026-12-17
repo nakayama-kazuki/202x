@@ -65,7 +65,7 @@ const AXES = {
 	z : VEC3(0, 0, 1)
 };
 
-class cBaseStructure {
+class cTubeStructure {
 	static #error = 0.01;
 	#rowsForCrossSection;
 	#colsForLongitudinal;
@@ -90,22 +90,22 @@ class cBaseStructure {
 	};
 	#makeDeltaMap(in_pitchRow, in_pitchCol) {
 		switch (this.halfShift) {
-		case cBaseStructure.halfShift.NONE :
+		case cTubeStructure.halfShift.NONE :
 			return new Map([
-				[cBaseStructure.delta.V, new THREE.Vector2(0, 1)],
-				[cBaseStructure.delta.H, new THREE.Vector2(1, 0)]
+				[cTubeStructure.delta.V, new THREE.Vector2(0, 1)],
+				[cTubeStructure.delta.H, new THREE.Vector2(1, 0)]
 			]);
-		case cBaseStructure.halfShift.FIXED_COL :
+		case cTubeStructure.halfShift.FIXED_COL :
 			return new Map([
-				[cBaseStructure.delta.V, new THREE.Vector2(0, 1)],
-				[cBaseStructure.delta.H_U, new THREE.Vector2(in_pitchCol, -in_pitchRow / 2).normalize()],
-				[cBaseStructure.delta.H_D, new THREE.Vector2(in_pitchCol, +in_pitchRow / 2).normalize()]
+				[cTubeStructure.delta.V, new THREE.Vector2(0, 1)],
+				[cTubeStructure.delta.H_U, new THREE.Vector2(in_pitchCol, -in_pitchRow / 2).normalize()],
+				[cTubeStructure.delta.H_D, new THREE.Vector2(in_pitchCol, +in_pitchRow / 2).normalize()]
 			]);
-		case cBaseStructure.halfShift.FIXED_ROW :
+		case cTubeStructure.halfShift.FIXED_ROW :
 			return new Map([
-				[cBaseStructure.delta.H, new THREE.Vector2(1, 0)],
-				[cBaseStructure.delta.V_L, new THREE.Vector2(-in_pitchCol / 2, in_pitchRow).normalize()],
-				[cBaseStructure.delta.V_R, new THREE.Vector2(+in_pitchCol / 2, in_pitchRow).normalize()]
+				[cTubeStructure.delta.H, new THREE.Vector2(1, 0)],
+				[cTubeStructure.delta.V_L, new THREE.Vector2(-in_pitchCol / 2, in_pitchRow).normalize()],
+				[cTubeStructure.delta.V_R, new THREE.Vector2(+in_pitchCol / 2, in_pitchRow).normalize()]
 			]);
 		default :
 			throw new Error('unsupported halfShift');
@@ -152,10 +152,10 @@ class cBaseStructure {
 		return ((this.halfShift === in_halfShift) && (in_val % 2 === 1)) ? 0.5 : 0;
 	}
 	locationToRowAngle(in_row, in_col) {
-		return this.rowAngle(in_row + this.#getHalfShift(in_col, cBaseStructure.halfShift.FIXED_COL));
+		return this.rowAngle(in_row + this.#getHalfShift(in_col, cTubeStructure.halfShift.FIXED_COL));
 	}
 	locationToCol(in_row, in_col) {
-		return in_col + this.#getHalfShift(in_row, cBaseStructure.halfShift.FIXED_ROW); 
+		return in_col + this.#getHalfShift(in_row, cTubeStructure.halfShift.FIXED_ROW); 
 	}
 	quaternion(in_axis, in_angle) {
 		return new THREE.Quaternion().setFromAxisAngle(in_axis, in_angle);
@@ -167,7 +167,7 @@ class cBaseStructure {
 		for (let row = 0; row < this.rows; row++) {
 			for (let col = s_col; col < e_col; col++) {
 				const pos = this.locationToPosition(row, col);
-				if (pos.distanceTo(in_position) < cBaseStructure.#error) {
+				if (pos.distanceTo(in_position) < cTubeStructure.#error) {
 					return {row : row, col : col};
 				}
 			}
@@ -178,14 +178,14 @@ class cBaseStructure {
 		throw new Error('');
 	}
 	rowDistance(in_a, in_b) {
-		return cBaseStructure.#cyclicSequenceDistance(in_a, in_b, this.rows);
+		return cTubeStructure.#cyclicSequenceDistance(in_a, in_b, this.rows);
 	}
 	colDistance(in_a, in_b) {
-		return cBaseStructure.#cyclicSequenceDistance(in_a, in_b, this.cols);
+		return cTubeStructure.#cyclicSequenceDistance(in_a, in_b, this.cols);
 	}
 }
 
-export class cCylinderStructure extends cBaseStructure {
+export class cCylinderStructure extends cTubeStructure {
 	#origin;
 	constructor(
 		in_rowsForCircle,
@@ -238,7 +238,7 @@ export class cCylinderStructure extends cBaseStructure {
 	}
 	positionToLocation(in_position) {
 		const col = (in_position.x - this.#origin.x) / this.colsDelta;
-		if (this.halfShift === cBaseStructure.halfShift.FIXED_ROW) {
+		if (this.halfShift === cTubeStructure.halfShift.FIXED_ROW) {
 			const center = Math.floor(col);
 			for (const candidate of [center - 1, center, center + 1]) {
 				if (candidate >= 0 && candidate < this.cols) {
@@ -263,7 +263,7 @@ export class cCylinderStructure extends cBaseStructure {
 	}
 }
 
-export class cTorusStructure extends cBaseStructure {
+export class cTorusStructure extends cTubeStructure {
 	#size;
 	#gapRatio;
 	constructor(
@@ -678,9 +678,9 @@ class cColony extends THREE.Object3D {
 		const cache = this.currPiecesCache;
 		if (!cache.rule) {
 			const formatMap = new Map([
-				[cBaseStructure.halfShift.NONE, 'square'],
-				[cBaseStructure.halfShift.FIXED_COL, 'hexFlatTopped'],
-				[cBaseStructure.halfShift.FIXED_ROW, 'hexPointyTopped']
+				[cTubeStructure.halfShift.NONE, 'square'],
+				[cTubeStructure.halfShift.FIXED_COL, 'hexFlatTopped'],
+				[cTubeStructure.halfShift.FIXED_ROW, 'hexPointyTopped']
 			]);
 			cache.rule = new cGridRule(
 				formatMap.get(cache.structure.halfShift),
@@ -812,9 +812,9 @@ class cColony extends THREE.Object3D {
 		return this.alignedPieces(in_piece, false, true);
 	}
 	static moveTypes = {
-		...cBaseStructure.delta,
-		FIXED_COL : cBaseStructure.delta.V,
-		FIXED_ROW : cBaseStructure.delta.H
+		...cTubeStructure.delta,
+		FIXED_COL : cTubeStructure.delta.V,
+		FIXED_ROW : cTubeStructure.delta.H
 	};
 	static #moveTypeToAngleMap = new Map([
 		[cColony.moveTypes.H_U,  60],
