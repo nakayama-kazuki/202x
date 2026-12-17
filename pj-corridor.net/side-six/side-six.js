@@ -352,8 +352,9 @@ export class cTorusStructure extends cBaseStructure {
 		);
 	}
 	knowledgeByPoloidalAngle(in_angle) {
-		const tRadius = this.majorRadius + this.minorRadius * Math.cos(in_angle - this.rowsAngle / 2);
-		const bRadius = this.majorRadius + this.minorRadius * Math.cos(in_angle + this.rowsAngle / 2);
+		const radius = this.minorRadius / Math.cos(this.rowsAngle / 2);
+		const tRadius = this.majorRadius + radius * Math.cos(in_angle - this.rowsAngle / 2);
+		const bRadius = this.majorRadius + radius * Math.cos(in_angle + this.rowsAngle / 2);
 		const tWidth = 2 * tRadius * Math.tan(this.colsAngle / 2) - this.gap;
 		const bWidth = 2 * bRadius * Math.tan(this.colsAngle / 2) - this.gap;
 		const height = 2 * this.minorRadius * Math.tan(this.rowsAngle / 2) - this.gap;
